@@ -1,59 +1,110 @@
-﻿using System;
+using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 
 namespace SamplePlugin.Windows;
 
+/// <summary>Settings window. Every change is saved right away.</summary>
 public class ConfigWindow : Window, IDisposable
 {
-    private readonly Configuration configuration;
+    // Game icon shown in front of the "Match text color" label. Paste the character between the quotes.
+    private const string MatchColorIcon = " ";
 
-    // We give this window a constant ID using ###.
-    // This allows for labels to be dynamic, like "{FPS Counter}fps###XYZ counter window",
-    // and the window ID will always be "###XYZ counter window" for ImGui
-    public ConfigWindow(Plugin plugin) : base("A Wonderful Configuration Window###With a constant ID")
+    private readonly Plugin plugin;
+    private bool confirmingReset;
+
+    public ConfigWindow(Plugin plugin)
+        : base("Furigana Settings###FuriganaSettingsWindow")
     {
-        Flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar |
-                ImGuiWindowFlags.NoScrollWithMouse;
+        Size = new Vector2(480, 520);
+        SizeCondition = ImGuiCond.FirstUseEver;
 
-        Size = new Vector2(232, 90);
-        SizeCondition = ImGuiCond.Always;
-
-        configuration = plugin.Configuration;
+        this.plugin = plugin;
     }
 
     public void Dispose() { }
 
-    public override void PreDraw()
+    public override void Draw()
     {
-        // Flags must be added or removed before Draw() is being called, or they won't apply
-        if (configuration.IsConfigWindowMovable)
+        var config = plugin.Configuration;
+        var defaults = Configuration.Defaults;
+
+        // Furigana over the game's text.
+        ImGui.TextUnformatted("Main settings");
+        ImGui.SameLine();
+        if (ImGui.SmallButton("Reset section##inline"))
+            config.ResetInline();
+
+        // Debug Menu button on the right of the same row.
+        var debugWidth = ImGui.CalcTextSize("Debug Menu").X + ImGui.GetStyle().FramePadding.X * 2f;
+        ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - debugWidth);
+        if (ImGui.SmallButton("Debug Menu"))
+            plugin.ToggleDebugUi();
+
+        ImGui.Separator();
+
+        var inlineEnabled = config.InlineEnabled;
+        if (ImGui.Checkbox("Enable Furigana", ref inlineEnabled))
         {
-            Flags &= ~ImGuiWindowFlags.NoMove;
+            config.InlineEnabled = inlineEnabled;
+            config.Save();
+        }
+
+        var matchColors = config.InlineMatchColors;
+        if (SettingsUi.GlowCheckbox(MatchColorIcon + "Match text color", ref matchColors))
+        {
+            config.InlineMatchColors = matchColors;
+            config.Save();
+        }
+
+        SettingsUi.Slider(config, "Furigana text size",
+            () => config.InlineMinSize, v => config.InlineMinSize = v,
+            6f, 24f, defaults.InlineMinSize);
+
+        // Reading overrides.
+        ImGui.Spacing();
+        ImGui.TextUnformatted("Readings dictionary");
+        ImGui.Separator();
+
+        ImGui.TextWrapped("Add your own readings for words the dictionary gets wrong.");
+
+        var store = plugin.Furigana.Overrides;
+        ImGui.TextUnformatted($"Loaded: {store.ShippedCount} shipped, {store.UserCount} yours");
+
+        if (ImGui.Button("Edit my dictionary"))
+            plugin.ToggleDictionaryUi();
+
+        var problems = store.Problems;
+        for (var i = 0; i < problems.Count && i < 5; i++)
+            ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), problems[i]);
+
+        if (problems.Count > 5)
+            ImGui.TextUnformatted($"...and {problems.Count - 5} more");
+
+        // Reset everything.
+        ImGui.Spacing();
+        ImGui.Separator();
+
+        if (!confirmingReset)
+        {
+            if (ImGui.Button("Reset all settings"))
+                confirmingReset = true;
         }
         else
         {
-            Flags |= ImGuiWindowFlags.NoMove;
+            ImGui.TextColored(new Vector4(1f, 0.8f, 0.4f, 1f), "Reset everything? Your dictionary entries stay.");
+            ImGui.SameLine();
+            if (ImGui.Button("Yes, reset"))
+            {
+                config.ResetAll();
+                confirmingReset = false;
+            }
+
+            ImGui.SameLine();
+            if (ImGui.Button("Cancel"))
+                confirmingReset = false;
         }
     }
 
-    public override void Draw()
-    {
-        // Can't ref a property, so use a local copy
-        var configValue = configuration.SomePropertyToBeSavedAndWithADefault;
-        if (ImGui.Checkbox("Random Config Bool", ref configValue))
-        {
-            configuration.SomePropertyToBeSavedAndWithADefault = configValue;
-            // Can save immediately on change if you don't want to provide a "Save and Close" button
-            configuration.Save();
-        }
-
-        var movable = configuration.IsConfigWindowMovable;
-        if (ImGui.Checkbox("Movable Config Window", ref movable))
-        {
-            configuration.IsConfigWindowMovable = movable;
-            configuration.Save();
-        }
-    }
 }

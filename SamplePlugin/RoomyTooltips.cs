@@ -1,0 +1,598 @@
+using System;
+using System.Collections.Generic;
+using Dalamud.Game.Addon.Lifecycle;
+using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel;
+using FFXIVClientStructs.FFXIV.Component.GUI;
+
+namespace SamplePlugin;
+
+/// <summary>
+/// Makes room for furigana inside tooltips. Every visible text node with kanji gets enough room
+/// above its first line, and multi-line text gets a larger line spacing. Everything below moves
+/// down by the added height and the tooltip window and its background grow by the same amount.
+/// Nothing is created: only existing nodes are moved or resized.
+///
+/// The game lays tooltips out itself and resets positions when it refreshes them. So every change
+/// is remembered and checked each frame. A change is only taken back while the node still holds
+/// the value this code set, and the layout is then rebuilt from the game's own numbers.
+/// </summary>
+public sealed unsafe class RoomyTooltips : IDisposable
+{
+    private sealed class State
+    {
+        public string Name = string.Empty;
+        public bool Active;
+        public int Signature;
+        public readonly Dictionary<nint, (float After, float Delta)> MovedY = new();
+        public readonly Dictionary<nint, (ushort After, float Delta)> Grown = new();
+        public readonly Dictionary<nint, (byte Orig, byte Set)> Spacing = new();
+        public readonly List<nint> Managed = new();
+
+        // Window position: where the game put it, and where this code moved it (to keep it on screen).
+        public bool Pushed;
+        public short OrigY;
+        public short AfterY;
+    }
+
+    private sealed class Target
+    {
+        public nint Ptr;
+        public float RootY;
+        public float BaseH;
+        public float TextH;   // height of the text itself (the node is often taller)
+        public float Pad;
+        public float Growth;
+        public ushort NewH;
+        public byte Orig;
+        public byte Set;
+    }
+
+    private sealed class Group
+    {
+        public float Top;
+        public float Bottom;
+        public float Pad;
+        public float Growth;
+        public float Extra => Pad + Growth;
+    }
+
+    private struct Entry
+    {
+        public AtkResNode* Node;
+        public AtkResNode* Parent;
+        public float RootY;
+        public float RootX;
+    }
+
+    private static readonly string[] WindowNames = { "ActionDetail", "ItemDetail" };
+
+    private readonly Configuration config;
+    private readonly Dictionary<nint, State> states = new();
+    private readonly HashSet<nint> managed = new();
+
+    public RoomyTooltips(Configuration config)
+    {
+        this.config = config;
+
+        // Before the game lays the tooltip out again, hand it the original line spacing so its
+        // own layout works from known numbers.
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreSetup, WindowNames, OnPre);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreRefresh, WindowNames, OnPre);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreRequestedUpdate, WindowNames, OnPre);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, WindowNames, OnFinalize);
+    }
+
+    public void Dispose()
+    {
+        Plugin.AddonLifecycle.UnregisterListener(OnPre);
+        Plugin.AddonLifecycle.UnregisterListener(OnFinalize);
+
+        // Put every tooltip that is still open back the way the game made it.
+        foreach (var (ptr, state) in states)
+        {
+            try
+            {
+                Undo(state);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Error(ex, "[Furigana] could not restore tooltip");
+            }
+        }
+
+        states.Clear();
+        managed.Clear();
+    }
+
+    /// <summary>True for text nodes this class has made room for (they get larger furigana).</summary>
+    public bool IsManaged(AtkResNode* node) => managed.Count > 0 && managed.Contains((nint)node);
+
+    /// <summary>Size of the furigana, in pixels, for text of the given on-screen size inside a roomy tooltip.</summary>
+    /// <summary>How far above the text the reading sits, as a multiple of the reading's size.</summary>
+    public const float RubyLift = 1.2f;
+
+    /// <summary>Tooltip furigana is this fraction of its text's size (never smaller than the furigana text size setting).</summary>
+    private const float RubyRatio = 0.75f;
+
+    /// <summary>Pixels added between tooltip lines (negative = tighter).</summary>
+    private const float LineGap = -2f;
+
+    /// <summary>Extra pixels between the reading and the text under it.</summary>
+    public const float RubyLiftPx = 3f;
+
+    public float RubyPx(float emPx) =>
+        Math.Max(config.InlineMinSize, emPx * RubyRatio);
+
+    // Before the game fills the tooltip with new content, hand it back exactly as the game made it:
+    // original spacing, original sizes and its original position. Otherwise the game places the new
+    // tooltip using the old, grown height. The layout is applied again after the game is done.
+    private void OnPre(AddonEvent type, AddonArgs args)
+    {
+        try
+        {
+            var addon = (AtkUnitBase*)args.Addon.Address;
+            if (addon == null || !states.TryGetValue((nint)addon, out var state)) return;
+
+            Undo(state);
+            state.Signature = 0;
+
+            if (state.Pushed && addon->Y == state.AfterY)
+                addon->SetPosition(addon->X, state.OrigY);
+            state.Pushed = false;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Error(ex, "[Furigana] roomy tooltip pre-update failed");
+        }
+    }
+
+    private void OnFinalize(AddonEvent type, AddonArgs args)
+    {
+        if (!states.Remove((nint)args.Addon.Address, out var state)) return;
+        foreach (var p in state.Managed) managed.Remove(p);
+    }
+
+    /// <summary>Called every frame for each open window, on the game thread.</summary>
+    public void Apply(string name, AtkUnitBase* addon)
+    {
+        if (Array.IndexOf(WindowNames, name) < 0) return;
+
+        try
+        {
+            states.TryGetValue((nint)addon, out var state);
+
+            var enabled = config.RoomyTooltips;
+            if (!enabled && (state == null || !state.Active))
+            {
+                if (state != null && addon->RootNode != null) KeepOnScreen(addon, addon->RootNode, state);
+                return;
+            }
+
+            var root = addon->RootNode;
+            if (root == null) return;
+
+            var found = new List<(nint Ptr, int Hash)>();
+            if (enabled) Find(addon, found);
+
+            var h = new HashCode();
+            h.Add(config.InlineMinSize);
+            foreach (var (ptr, hash) in found)
+            {
+                h.Add(ptr);
+                h.Add(hash);
+            }
+
+            var signature = h.ToHashCode();
+
+            if (enabled && state != null && state.Active && state.Signature == signature && Intact(state))
+            {
+                KeepOnScreen(addon, root, state); // the game moves the tooltip each time something new is hovered
+                return;
+            }
+
+            if (state == null)
+            {
+                state = new State { Name = name };
+                states[(nint)addon] = state;
+            }
+
+            Undo(state);
+
+            if (enabled && found.Count > 0)
+                Build(addon, root, state, found);
+
+            state.Signature = signature;
+
+            KeepOnScreen(addon, root, state);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Error(ex, "[Furigana] roomy tooltip failed");
+        }
+    }
+
+    // Visible text with kanji, anywhere in the window.
+    private static void Find(AtkUnitBase* addon, List<(nint, int)> list)
+    {
+        var manager = &addon->UldManager;
+        for (var i = 0; i < manager->NodeListCount; i++)
+        {
+            var n = manager->NodeList[i];
+            if (n == null || n->Type != NodeType.Text) continue;
+            if (!NodeGeometry.IsEffectivelyVisible(n)) continue;
+
+            var text = ((AtkTextNode*)n)->NodeText.ToString();
+            if (text.Length == 0) continue;
+            if (!TextUtil.HasKanji(TextUtil.Clean(text))) continue;
+
+            list.Add(((nint)n, text.GetHashCode()));
+        }
+    }
+
+    // Every node of the window with its position measured from the root (parent chain of local positions).
+    private static void Collect(AtkUnitBase* addon, AtkResNode* root, List<Entry> list)
+    {
+        var manager = &addon->UldManager;
+        for (var i = 0; i < manager->NodeListCount; i++)
+        {
+            var n = manager->NodeList[i];
+            if (n == null || n == root) continue;
+
+            var rootY = 0f;
+            var rootX = 0f;
+            var ok = false;
+            for (var p = n; p != null; p = p->ParentNode)
+            {
+                if (p == root) { ok = true; break; }
+                rootY += p->GetYFloat();
+                rootX += p->GetXFloat();
+            }
+
+            if (!ok) continue;
+            list.Add(new Entry { Node = n, Parent = n->ParentNode, RootY = rootY, RootX = rootX });
+        }
+    }
+
+    // True while everything is still the way this code left it.
+    private static bool Intact(State state)
+    {
+        foreach (var (ptr, (after, _)) in state.MovedY)
+            if (Math.Abs(((AtkResNode*)ptr)->GetYFloat() - after) > 0.5f) return false;
+
+        foreach (var (ptr, (after, _)) in state.Grown)
+            if (((AtkResNode*)ptr)->Height != after) return false;
+
+        foreach (var (ptr, (_, set)) in state.Spacing)
+            if (((AtkTextNode*)ptr)->LineSpacing != set) return false;
+
+        return true;
+    }
+
+    // Takes back every change that is still in place. A value the game has already reset is left alone.
+    private void Undo(State state)
+    {
+        foreach (var (ptr, (after, delta)) in state.MovedY)
+        {
+            var n = (AtkResNode*)ptr;
+            if (Math.Abs(n->GetYFloat() - after) < 0.5f) n->SetYFloat(after - delta);
+        }
+
+        foreach (var (ptr, (after, delta)) in state.Grown)
+        {
+            var n = (AtkResNode*)ptr;
+            if (n->Height == after) n->SetHeight((ushort)Math.Clamp(after - delta, 0f, ushort.MaxValue));
+        }
+
+        foreach (var (ptr, (orig, set)) in state.Spacing)
+        {
+            var tn = (AtkTextNode*)ptr;
+            if (tn->LineSpacing != set) continue;
+
+            tn->LineSpacing = orig;
+            ((AtkResNode*)tn)->IsDirty = true;
+            ((AtkResNode*)tn)->DrawFlags |= 0x1;
+        }
+
+        foreach (var p in state.Managed) managed.Remove(p);
+
+        state.MovedY.Clear();
+        state.Grown.Clear();
+        state.Spacing.Clear();
+        state.Managed.Clear();
+        state.Active = false;
+    }
+
+    private void Build(AtkUnitBase* addon, AtkResNode* root, State state, List<(nint Ptr, int Hash)> found)
+    {
+        // The layout as the game made it (everything was undone just before).
+        var entries = new List<Entry>();
+        Collect(addon, root, entries);
+
+        var rootYOf = new Dictionary<nint, float>();
+        var rootXOf = new Dictionary<nint, float>();
+        foreach (var e in entries)
+        {
+            rootYOf[(nint)e.Node] = e.RootY;
+            rootXOf[(nint)e.Node] = e.RootX;
+        }
+
+        // Height of the visible content (text, pictures, lines), measured before anything is changed.
+        // Used to find how much free space there already is above each text.
+        var content = new List<(float Top, float Bottom, float Left, float Right)>();
+        foreach (var e in entries)
+        {
+            var n = e.Node;
+            if (!NodeGeometry.IsEffectivelyVisible(n)) continue;
+
+            // Components (item icons, buttons) count as content. The window background does not.
+            var isComponent = (int)n->Type >= 1000;
+            if (isComponent && e.Parent == root && n->Width == root->Width && Math.Abs(n->GetYFloat()) < 0.5f) continue;
+
+            float h;
+            var left = e.RootX;
+            var right = e.RootX + n->Width;
+            if (isComponent)
+            {
+                h = n->Height;
+            }
+            else if (n->Type == NodeType.Text)
+            {
+                var t = (AtkTextNode*)n;
+                if (t->NodeText.ToString().Length == 0) continue;
+                ushort tw = 0, th = 0;
+                t->GetTextDrawSize(&tw, &th);
+                h = th;
+                (left, right) = TextExtent(e.RootX, n->Width, tw, t->AlignmentFontType);
+            }
+            else if (n->Type == NodeType.Image || n->Type == NodeType.NineGrid || n->Type == NodeType.Counter)
+            {
+                h = n->Height;
+            }
+            else
+            {
+                continue;
+            }
+
+            if (h > 0.5f) content.Add((e.RootY, e.RootY + h, left, right));
+        }
+
+        // Measure every text with the game's spacing and with the roomy spacing.
+        var targets = new List<Target>();
+        foreach (var (ptr, _) in found)
+        {
+            if (!rootYOf.TryGetValue(ptr, out var rootY)) continue;
+
+            var tn = (AtkTextNode*)ptr;
+            var node = (AtkResNode*)tn;
+            var orig = tn->LineSpacing;
+
+            ushort w0 = 0, h0 = 0;
+            tn->GetTextDrawSize(&w0, &h0);
+
+            var scale = NodeGeometry.Scale(node);
+            var sy = Math.Max(0.5f, scale.Y);
+            var emPx = tn->FontSize * scale.X;
+            var ruby = RubyPx(emPx);
+
+            // One line needs the text itself plus the reading above it.
+            var need = (int)Math.Ceiling((emPx + RubyLift * ruby + RubyLiftPx + LineGap) / sy);
+            var set = (byte)Math.Clamp(Math.Max((int)orig, need), 0, 255);
+
+            tn->LineSpacing = set;
+            ushort w1 = 0, h1 = 0;
+            tn->GetTextDrawSize(&w1, &h1);
+
+            var growth = Math.Max(0, h1 - h0);
+            if (growth == 0)
+            {
+                tn->LineSpacing = orig; // single line: spacing does not matter
+                set = orig;
+            }
+
+            var baseH = (float)node->Height;
+            var newH = (ushort)Math.Clamp(Math.Max(baseH + growth, growth > 0 ? h1 : 0), 0f, ushort.MaxValue);
+
+            targets.Add(new Target
+            {
+                Ptr = ptr,
+                RootY = rootY,
+                BaseH = baseH,
+                TextH = Math.Max(1f, h0),
+                Pad = PadFor(content, rootY, h0, TextExtent(rootXOf[ptr], node->Width, w0, tn->AlignmentFontType), (RubyLift * ruby + RubyLiftPx - 2f + LineGap) / sy),
+                Growth = growth,
+                NewH = newH,
+                Orig = orig,
+                Set = set,
+            });
+        }
+
+        if (targets.Count == 0) return;
+
+        // Texts on the same row share one group (the tallest one decides how much room is added).
+        targets.Sort((a, b) => a.RootY.CompareTo(b.RootY));
+        var groups = new List<Group>();
+        foreach (var t in targets)
+        {
+            var g = groups.Count > 0 ? groups[^1] : null;
+            if (g != null && t.RootY < g.Bottom - 2f)
+            {
+                g.Pad = Math.Max(g.Pad, t.Pad);
+                g.Growth = Math.Max(g.Growth, t.Growth);
+                g.Bottom = Math.Max(g.Bottom, t.RootY + t.TextH);
+            }
+            else
+            {
+                groups.Add(new Group { Top = t.RootY, Bottom = t.RootY + t.TextH, Pad = t.Pad, Growth = t.Growth });
+            }
+        }
+
+        float Shift(float rootY)
+        {
+            var total = 0f;
+            foreach (var g in groups)
+            {
+                if (rootY > g.Top + 0.5f) total += g.Extra;
+                else if (rootY >= g.Top - 0.5f) total += g.Pad;
+            }
+
+            return total;
+        }
+
+        // Move every node by how much more room is above it than before, minus what its parent already moved.
+        var rootYOfNode = new Dictionary<nint, float>();
+        foreach (var e in entries) rootYOfNode[(nint)e.Node] = e.RootY;
+
+        var shifts = new List<(Entry E, float Local)>();
+        foreach (var e in entries)
+        {
+            var parentShift = e.Parent != root && rootYOfNode.TryGetValue((nint)e.Parent, out var pry) ? Shift(pry) : 0f;
+            shifts.Add((e, Shift(e.RootY) - parentShift));
+        }
+
+        foreach (var (e, local) in shifts)
+        {
+            if (Math.Abs(local) < 0.01f) continue;
+
+            var y = e.Node->GetYFloat();
+            e.Node->SetYFloat(y + local);
+            state.MovedY[(nint)e.Node] = (e.Node->GetYFloat(), local);
+        }
+
+        foreach (var t in targets)
+        {
+            var node = (AtkResNode*)t.Ptr;
+            var tn = (AtkTextNode*)t.Ptr;
+
+            if (t.NewH != node->Height)
+            {
+                node->SetHeight(t.NewH);
+                state.Grown[t.Ptr] = (t.NewH, t.NewH - t.BaseH);
+            }
+
+            if (t.Set != t.Orig) state.Spacing[t.Ptr] = (t.Orig, t.Set);
+
+            node->IsDirty = true;
+            node->DrawFlags |= 0x1;
+            state.Managed.Add(t.Ptr);
+            managed.Add(t.Ptr);
+        }
+
+        // The window and its background grow by everything that was added.
+        var totalExtra = 0f;
+        foreach (var g in groups) totalExtra += g.Extra;
+
+        var rootNewH = (ushort)Math.Clamp(root->Height + totalExtra, 0f, ushort.MaxValue);
+        state.Grown[(nint)root] = (rootNewH, rootNewH - (float)root->Height);
+        root->SetHeight(rootNewH);
+
+        foreach (var e in entries)
+        {
+            var node = e.Node;
+            if (e.Parent != root || (int)node->Type < 1000) continue;
+            if (Math.Abs(node->GetYFloat()) > 0.5f || node->Width != root->Width) continue;
+
+            Grow(state, node, totalExtra);
+
+            var component = ((AtkComponentNode*)node)->Component;
+            if (component == null) continue;
+
+            var inner = &component->UldManager;
+            for (var j = 0; j < inner->NodeListCount; j++)
+            {
+                var child = inner->NodeList[j];
+                if (child == null) continue;
+                if (child->Type != NodeType.NineGrid && child->Type != NodeType.Collision) continue;
+                if (child->Height < 40) continue;
+
+                Grow(state, child, totalExtra);
+            }
+        }
+
+        state.Active = true;
+
+        if (config.LogMeasurements)
+        {
+            Plugin.Log.Information("[Furigana] roomy {Name}: {T} texts, {G} rows, +{Extra}px", state.Name, targets.Count, groups.Count, totalExtra);
+            foreach (var t in targets)
+            {
+                Plugin.Log.Information("[Furigana] roomy   id {Id} y {Y} spacing {O}->{S} pad {P} growth {Gr}",
+                    ((AtkResNode*)t.Ptr)->NodeId, t.RootY, t.Orig, t.Set, t.Pad, t.Growth);
+            }
+        }
+    }
+
+    // Where the drawn text really is horizontally (the node is often wider than its text).
+    private static (float Left, float Right) TextExtent(float x, float nodeWidth, float textWidth, byte alignmentFontType)
+    {
+        var a = alignmentFontType & 0x0F;
+        var col = a < 9 ? a % 3 : 0; // 0 left, 1 centre, 2 right
+        var w = Math.Min(Math.Max(textWidth, 1f), nodeWidth);
+        return col switch
+        {
+            2 => (x + nodeWidth - w, x + nodeWidth),
+            1 => (x + (nodeWidth - w) / 2f, x + (nodeWidth + w) / 2f),
+            _ => (x, x + w),
+        };
+    }
+
+    // How much to move a text down (or up, when negative) so the reading above it has exactly the room it needs.
+    // The free space is measured from the closest content above, so the game's own empty space is used first
+    // and removed when there is more than needed. Content that sits over the start of the text (an item icon
+    // next to it) counts as well, so the reading never lands on top of it.
+    private static float PadFor(List<(float Top, float Bottom, float Left, float Right)> content, float rootY, float ownH,
+        (float Left, float Right) own, float needAbove)
+    {
+        var prevBottom = float.MinValue;
+        foreach (var (top, bottom, left, right) in content)
+        {
+            if (Math.Abs(top - rootY) < 0.5f && Math.Abs(bottom - (rootY + ownH)) < 1.5f) continue; // the text itself
+
+            if (bottom <= rootY + 1f)
+            {
+                if (bottom > prevBottom) prevBottom = bottom;
+            }
+            else if (top < rootY - 0.5f && right > own.Left && left < own.Right)
+            {
+                // Starts above the text and reaches into it, over the same columns.
+                if (bottom > prevBottom) prevBottom = bottom;
+            }
+        }
+
+        var free = prevBottom == float.MinValue ? needAbove : rootY - prevBottom;
+        return (float)Math.Ceiling(Math.Max(-Math.Max(0f, free), needAbove - free));
+    }
+
+    // The game places the tooltip using its original height. After growing it, push it back up if its
+    // bottom now runs past the bottom of the screen (pinned to the top if it is taller than the screen).
+    // The game's own position is remembered, so a smaller tooltip shown afterwards goes back to it.
+    private static void KeepOnScreen(AtkUnitBase* addon, AtkResNode* root, State state)
+    {
+        var device = Device.Instance();
+        if (device == null || device->Height == 0) return;
+
+        var y = addon->Y;
+
+        // Still where this code put it: start from the game's position. Otherwise the game moved it.
+        var baseY = state.Pushed && y == state.AfterY ? state.OrigY : y;
+
+        var height = root->Height * root->ScaleY;
+        var overflow = baseY + height - (float)device->Height;
+        var desired = overflow > 0.5f
+            ? (short)Math.Clamp(Math.Floor(baseY - overflow), 0, short.MaxValue)
+            : baseY;
+
+        if (desired != y) addon->SetPosition(addon->X, desired);
+
+        state.Pushed = desired != baseY;
+        state.OrigY = baseY;
+        state.AfterY = desired;
+    }
+
+    private static void Grow(State state, AtkResNode* node, float extra)
+    {
+        var newH = (ushort)Math.Clamp(node->Height + extra, 0f, ushort.MaxValue);
+        state.Grown[(nint)node] = (newH, newH - (float)node->Height);
+        node->SetHeight(newH);
+    }
+}

@@ -1,0 +1,9 @@
+# Reading corrections shipped with the plugin. This file is replaced when the plugin updates,
+# so put your own corrections in the "Edit my overrides" file from the settings window instead.
+#
+# Format: put the reading in [brackets] right after the kanji it belongs to.
+# The whole line (without brackets) is the text to match, so add surrounding words
+# to make an entry apply only in that context.
+
+八分儀[はちぶんぎ]
+猛[たけ]き

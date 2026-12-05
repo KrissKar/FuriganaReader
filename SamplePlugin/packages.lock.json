@@ -13,6 +13,20 @@
         "requested": "[1.2.39, )",
         "resolved": "1.2.39",
         "contentHash": "fcFN01tDTIQqDuTwr1jUQK/geofiwjG5DycJQOnC72i1SsLAk1ELe+apBOuZ11UMQG8YKFZG1FgvjZPbqHyatg=="
+      },
+      "LibNMeCab.IpaDicBin": {
+        "type": "Direct",
+        "requested": "[0.10.0, )",
+        "resolved": "0.10.0",
+        "contentHash": "Ky8tAvVnsRyAcRi70RvA/y7+Vr/n77kqdGI+JFoH2nbMIf2ZQr8iWNDcIy8Quh/kugjYVrA2yles32xcx75nYg==",
+        "dependencies": {
+          "LibNMeCab": "[0.10.0, 0.11.0)"
+        }
+      },
+      "LibNMeCab": {
+        "type": "Transitive",
+        "resolved": "0.10.0",
+        "contentHash": "goNtk4X/yj7fY8QFJqE+EMQpqd+i8HcL4F0rBRlilfev+paPXzUMkSEubUKyL8X0qDu8wE9FfTr5SUfW1NNyyw=="
       }
     }
   }

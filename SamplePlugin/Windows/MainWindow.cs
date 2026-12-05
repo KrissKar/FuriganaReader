@@ -1,122 +1,242 @@
-﻿using System;
+using System;
+using System.Linq;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface.Textures;
-using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
-using Lumina.Excel.Sheets;
 
 namespace SamplePlugin.Windows;
 
+/// <summary>
+/// Debug Menu: dictionary status, tuning and debug options, and the list of captured lines.
+/// Opened from the Debug Menu button in the settings window.
+/// </summary>
 public class MainWindow : Window, IDisposable
 {
-    private readonly string goatImagePath;
-    private readonly Plugin plugin;
+    // A line counts as "being hovered" if the mouse was over it this recently.
+    private const long HighlightMs = 300;
 
-    // We give this window a hidden ID using ##.
-    // The user will see "My Amazing Window" as window title,
-    // but for ImGui the ID is "My Amazing Window##With a hidden ID"
-    public MainWindow(Plugin plugin, string goatImagePath)
-        : base("My Amazing Window##With a hidden ID", ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)
+    private static readonly Vector4 Blue = new(0.6f, 0.8f, 1f, 1f);
+    private static readonly Vector4 Yellow = new(1f, 0.85f, 0.3f, 1f);
+
+    private readonly Plugin plugin;
+    private string dumpName = "ActionDetail";
+
+    public MainWindow(Plugin plugin)
+        : base("Debug Menu##FuriganaDebugMain")
     {
         SizeConstraints = new WindowSizeConstraints
         {
-            MinimumSize = new Vector2(375, 330),
+            MinimumSize = new Vector2(420, 300),
             MaximumSize = new Vector2(float.MaxValue, float.MaxValue)
         };
 
-        this.goatImagePath = goatImagePath;
         this.plugin = plugin;
     }
 
     public void Dispose() { }
 
+    private static void ModifierButton(Configuration config, string label, int value)
+    {
+        if (!ImGui.RadioButton(label, config.HoverModifier == value)) return;
+
+        config.HoverModifier = value;
+        config.Save();
+    }
+
     public override void Draw()
     {
-        ImGui.Text($"The random config bool is {plugin.Configuration.SomePropertyToBeSavedAndWithADefault}");
+        var furigana = plugin.Furigana;
+        var config = plugin.Configuration;
+        var defaults = Configuration.Defaults;
 
-        if (ImGui.Button("Show Settings"))
-        {
-            plugin.ToggleConfigUi();
-        }
+        if (furigana.Error != null)
+            ImGui.TextColored(new Vector4(1f, 0.4f, 0.4f, 1f), $"Dictionary error: {furigana.Error}");
+        else if (furigana.Ready)
+            ImGui.TextColored(new Vector4(0.5f, 1f, 0.5f, 1f), "Dictionary loaded");
+        else
+            ImGui.TextUnformatted("Loading dictionary...");
 
         ImGui.Spacing();
 
-        // Normally a BeginChild() would have to be followed by an unconditional EndChild(),
-        // ImRaii takes care of this after the scope ends.
-        // This works for all ImGui functions that require specific handling, examples are BeginTable() or Indent().
-        using (var child = ImRaii.Child("SomeChildWithAScrollbar", Vector2.Zero, true))
+        SettingsUi.Section("Experimental", () =>
         {
-            // Check if this child is drawing
-            if (child.Success)
+            var roomy = config.RoomyTooltips;
+            if (ImGui.Checkbox("Furigana Tooltips (Experimental)", ref roomy))
             {
-                ImGui.Text("Have a goat:");
-                var goatImage = Plugin.TextureProvider.GetFromFile(goatImagePath).GetWrapOrDefault();
-                if (goatImage != null)
-                {
-                    using (ImRaii.PushIndent(55f))
-                    {
-                        ImGui.Image(goatImage.Handle, goatImage.Size);
-                    }
-                }
-                else
-                {
-                    ImGui.Text("Image not found.");
-                }
-
-                ImGuiHelpers.ScaledDummy(20.0f);
-
-                // Example for other services that Dalamud provides.
-                // PlayerState provides a wrapper filled with information about the player character.
-
-                var playerState = Plugin.PlayerState;
-                if (!playerState.IsLoaded)
-                {
-                    ImGui.Text("Our local player is currently not logged in.");
-                    return;
-                }
-                
-                if (!playerState.ClassJob.IsValid)
-                {
-                    ImGui.Text("Our current job is currently not valid.");
-                    return;
-                }
-                
-                ImGui.AlignTextToFramePadding();
-                ImGui.Text($"Current job:");
-                
-                // Scaling hardcoded pixel values is important, as otherwise users with HUD scales above or below 100%
-                // won't be able to see everything.
-                ImGui.SameLine(120 * ImGuiHelpers.GlobalScale);
-                
-                // Get the icon id from a known offset + the class jobs id
-                var jobIconId = 62100 + playerState.ClassJob.RowId;
-                var iconTexture = Plugin.TextureProvider.GetFromGameIcon(new GameIconLookup(jobIconId)).GetWrapOrEmpty();
-                ImGui.Image(iconTexture.Handle, new Vector2(28, 28) * ImGuiHelpers.GlobalScale);
-                
-                ImGui.SameLine();
-                
-                // If you want to see the Macro representation of this SeString use `.ToMacroString()`
-                // More info about SeStrings: https://dalamud.dev/plugin-development/sestring/
-                ImGui.Text(playerState.ClassJob.Value.Abbreviation.ToString());
-                
-                ImGui.SameLine();
-                ImGui.Text($" [Level {playerState.Level}]");
-                
-                // Example for querying Lumina, getting the name of our current area.
-                var territoryId = Plugin.ClientState.TerritoryType;
-                if (Plugin.DataManager.GetExcelSheet<TerritoryType>().TryGetRow(territoryId, out var territoryRow))
-                {
-                    ImGui.Text($"Current location:");
-                    ImGui.SameLine(120 * ImGuiHelpers.GlobalScale);
-                    ImGui.Text(territoryRow.PlaceName.Value.Name.ToString());
-                }
-                else
-                {
-                    ImGui.Text("Invalid territory.");
-                }
+                config.RoomyTooltips = roomy;
+                config.Save();
             }
+
+            SettingsUi.Slider(config, "Height offset",
+                () => config.InlineVerticalOffset, v => config.InlineVerticalOffset = v,
+                -0.4f, 0.4f, defaults.InlineVerticalOffset);
+        });
+
+        SettingsUi.Section("Furigana text popup", () =>
+        {
+            var hoverEnabled = config.HoverEnabled;
+            if (ImGui.Checkbox("Show furigana popup when hovering text", ref hoverEnabled))
+            {
+                config.HoverEnabled = hoverEnabled;
+                config.Save();
+            }
+
+            var showBoxes = config.ShowHitBoxes;
+            if (ImGui.Checkbox("Outline text under the mouse (also shows scale values)", ref showBoxes))
+            {
+                config.ShowHitBoxes = showBoxes;
+                config.Save();
+            }
+
+            ImGui.TextUnformatted("Only while holding:");
+            ImGui.SameLine();
+            ModifierButton(config, "Nothing", 0);
+            ImGui.SameLine();
+            ModifierButton(config, "Ctrl", 1);
+            ImGui.SameLine();
+            ModifierButton(config, "Shift", 2);
+            ImGui.SameLine();
+            ModifierButton(config, "Alt", 3);
+
+            SettingsUi.Slider(config, "Popup text size",
+                () => config.PopupTextSize, v => config.PopupTextSize = v,
+                0.8f, 2.0f, defaults.PopupTextSize);
+
+            SettingsUi.Slider(config, "Popup furigana size",
+                () => config.FuriganaSize, v => config.FuriganaSize = v,
+                0.35f, 0.8f, defaults.FuriganaSize);
+        });
+
+        SettingsUi.Section("Debug", () =>
+        {
+            var showInlineBoxes = config.ShowInlineBoxes;
+            if (ImGui.Checkbox("Show UI wireframe boxes", ref showInlineBoxes))
+            {
+                config.ShowInlineBoxes = showInlineBoxes;
+                config.Save();
+            }
+
+            var logMeasure = config.LogMeasurements;
+            if (ImGui.Checkbox("Log text measurements (see /xllog)", ref logMeasure))
+            {
+                config.LogMeasurements = logMeasure;
+                config.Save();
+            }
+
+            if (config.LogMeasurements)
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton("Measure and log again"))
+                    plugin.Inline.ClearLayouts();
+            }
+
+            ImGui.Spacing();
+            ImGui.TextUnformatted("Window inspector");
+            ImGui.InputText("##dumpname", ref dumpName, 64);
+            ImGui.SameLine();
+            if (ImGui.Button("Dump next time it opens"))
+                plugin.Inline.RequestDump(dumpName);
+
+            ImGui.TextDisabled("Then open that window in game (for tooltips, hover the item). Result is in /xllog.");
+
+            ImGui.Spacing();
+            if (ImGui.Button("Reset debug options"))
+                config.ResetDebug();
+        });
+
+        // Capture list controls.
+        var enabled = plugin.Capture.Enabled;
+        if (ImGui.Checkbox("Capture text", ref enabled))
+            plugin.Capture.Enabled = enabled;
+
+        ImGui.SameLine();
+        if (ImGui.Button("Clear"))
+            plugin.Capture.Clear();
+
+        ImGui.SameLine();
+        if (ImGui.Button("Settings"))
+            plugin.ToggleConfigUi();
+
+        ImGui.TextDisabled("Hover text in the game to pin it to the top. Use Copy to paste it elsewhere.");
+
+        ImGui.Separator();
+
+        using var child = ImRaii.Child("FuriganaLines", Vector2.Zero, true);
+        if (!child.Success) return;
+
+        var lines = plugin.Capture.Lines;
+        if (lines.Count == 0)
+            ImGui.TextUnformatted("Nothing captured yet. Talk to an NPC, open the journal, or hover an item.");
+
+        // Lines you have hovered come first (most recent on top), then everything else newest first.
+        // Sorting by hover time means busy windows like the quest tracker cannot bury them.
+        var ordered = lines
+            .Select((line, index) => (Line: line, Index: index))
+            .OrderByDescending(x => x.Line.LastHover)
+            .ThenByDescending(x => x.Index)
+            .ToList();
+
+        var now = Environment.TickCount64;
+
+        foreach (var (line, index) in ordered)
+        {
+            var hovered = line.LastHover != 0 && now - line.LastHover < HighlightMs;
+
+            var startX = ImGui.GetCursorScreenPos().X;
+            var width = ImGui.GetContentRegionAvail().X;
+
+            ImGui.BeginGroup();
+
+            ImGui.TextColored(Blue, line.Addon);
+
+            ImGui.SameLine();
+            if (ImGui.SmallButton($"Copy##copy{index}"))
+                ImGui.SetClipboardText(line.Text);
+
+            var tokens = line.Tokens;
+            if (tokens != null && tokens.Length > 0)
+            {
+                ImGui.SameLine();
+                if (ImGui.SmallButton($"Copy with readings##copyr{index}"))
+                    ImGui.SetClipboardText(string.Concat(tokens.Select(t => t.Display)));
+            }
+
+            if (hovered)
+            {
+                ImGui.SameLine();
+                ImGui.TextColored(Yellow, "hovering");
+            }
+
+            if (tokens == null)
+            {
+                ImGui.TextWrapped(line.Text + "  (analyzing...)");
+            }
+            else if (tokens.Length == 0)
+            {
+                ImGui.TextWrapped(line.Text + "  (no reading available)");
+            }
+            else
+            {
+                // Spaces between tokens so ImGui can wrap long Japanese lines.
+                ImGui.TextWrapped(string.Join(" ", tokens.Select(t => t.Display)));
+            }
+
+            ImGui.EndGroup();
+
+            if (hovered)
+            {
+                // Translucent highlight over the whole entry, so the text stays readable.
+                var min = ImGui.GetItemRectMin();
+                var max = ImGui.GetItemRectMax();
+                var end = new Vector2(startX + width, max.Y);
+
+                var drawList = ImGui.GetWindowDrawList();
+                drawList.AddRectFilled(min, end, ImGui.GetColorU32(new Vector4(1f, 0.8f, 0.2f, 0.18f)));
+                drawList.AddRect(min, end, ImGui.GetColorU32(new Vector4(1f, 0.8f, 0.2f, 0.9f)));
+            }
+
+            ImGui.Separator();
         }
     }
 }
