@@ -30,10 +30,13 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         public readonly Dictionary<nint, (byte Orig, byte Set)> Spacing = new();
         public readonly List<nint> Managed = new();
 
-        // Window position: where the game put it, and where this code moved it (to keep it on screen).
+        // Keeping the tooltip on screen: only the root node is moved, never the window itself, so the
+        // game's own position (and the HUD layout) is untouched. AfterY is where the root was put.
         public bool Pushed;
-        public short OrigY;
-        public short AfterY;
+        public float AfterY;
+
+        // Frame this tooltip was last drawn in (see OnFrameworkUpdate).
+        public long LastDrawnFrame;
     }
 
     private sealed class Target
@@ -82,10 +85,48 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreRefresh, WindowNames, OnPre);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreRequestedUpdate, WindowNames, OnPre);
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, WindowNames, OnFinalize);
+
+        // When a tooltip goes away it is hidden, not destroyed, and the game keeps its last position as
+        // the place the next one appears (and as its HUD layout position). So a tooltip this code pushed
+        // up goes back to where the game put it before it hides.
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreHide, WindowNames, OnPre);
+        Plugin.AddonLifecycle.RegisterListener(AddonEvent.PreClose, WindowNames, OnPre);
+
+        // The game does not always hide tooltips through those events, so every frame a tooltip that
+        // is no longer drawn is also put back.
+        Plugin.Framework.Update += OnFrameworkUpdate;
+    }
+
+    private long frame;
+
+    private void OnFrameworkUpdate(Dalamud.Plugin.Services.IFramework framework)
+    {
+        frame++;
+
+        try
+        {
+            foreach (var (ptr, state) in states)
+            {
+                if (!state.Active && !state.Pushed) continue;
+
+                var addon = (AtkUnitBase*)ptr;
+                var drawnRecently = frame - state.LastDrawnFrame <= 2;
+                if (addon->IsVisible && drawnRecently) continue;
+
+                Undo(state);
+                state.Signature = 0;
+                RestorePosition(addon, state);
+            }
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Error(ex, "[Furigana] could not restore hidden tooltip");
+        }
     }
 
     public void Dispose()
     {
+        Plugin.Framework.Update -= OnFrameworkUpdate;
         Plugin.AddonLifecycle.UnregisterListener(OnPre);
         Plugin.AddonLifecycle.UnregisterListener(OnFinalize);
 
@@ -95,6 +136,7 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             try
             {
                 Undo(state);
+                RestorePosition((AtkUnitBase*)ptr, state);
             }
             catch (Exception ex)
             {
@@ -137,15 +179,23 @@ public sealed unsafe class FuriganaTooltips : IDisposable
 
             Undo(state);
             state.Signature = 0;
-
-            if (state.Pushed && addon->Y == state.AfterY)
-                addon->SetPosition(addon->X, state.OrigY);
-            state.Pushed = false;
+            RestorePosition(addon, state);
         }
         catch (Exception ex)
         {
             Plugin.Log.Error(ex, "[Furigana] roomy tooltip pre-update failed");
         }
+    }
+
+    // Puts the root node of a tooltip this code pushed up back on the window's own position.
+    // Left alone if the game has moved the root since, because then the game's position is the right one.
+    private static void RestorePosition(AtkUnitBase* addon, State state)
+    {
+        var root = addon->RootNode;
+        if (state.Pushed && root != null && Math.Abs(root->GetYFloat() - state.AfterY) < 0.5f)
+            root->SetYFloat(addon->Y);
+
+        state.Pushed = false;
     }
 
     private void OnFinalize(AddonEvent type, AddonArgs args)
@@ -162,6 +212,7 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         try
         {
             states.TryGetValue((nint)addon, out var state);
+            if (state != null) state.LastDrawnFrame = frame;
 
             var enabled = config.FuriganaTooltips;
             if (!enabled && (state == null || !state.Active))
@@ -194,7 +245,7 @@ public sealed unsafe class FuriganaTooltips : IDisposable
 
             if (state == null)
             {
-                state = new State { Name = name };
+                state = new State { Name = name, LastDrawnFrame = frame };
                 states[(nint)addon] = state;
             }
 
@@ -566,27 +617,22 @@ public sealed unsafe class FuriganaTooltips : IDisposable
 
     // The game places the tooltip using its original height. After growing it, push it back up if its
     // bottom now runs past the bottom of the screen (pinned to the top if it is taller than the screen).
-    // The game's own position is remembered, so a smaller tooltip shown afterwards goes back to it.
+    // Only the root node moves: the window keeps the position the game gave it, so nothing is
+    // remembered wrongly by the game or the HUD layout, and a smaller tooltip lands where it should.
     private static void KeepOnScreen(AtkUnitBase* addon, AtkResNode* root, State state)
     {
         var device = Device.Instance();
         if (device == null || device->Height == 0) return;
 
-        var y = addon->Y;
-
-        // Still where this code put it: start from the game's position. Otherwise the game moved it.
-        var baseY = state.Pushed && y == state.AfterY ? state.OrigY : y;
-
+        var gameY = (float)addon->Y;
         var height = root->Height * root->ScaleY;
-        var overflow = baseY + height - (float)device->Height;
-        var desired = overflow > 0.5f
-            ? (short)Math.Clamp(Math.Floor(baseY - overflow), 0, short.MaxValue)
-            : baseY;
+        var overflow = gameY + height - (float)device->Height;
+        var desired = overflow > 0.5f ? Math.Max(0f, (float)Math.Floor(gameY - overflow)) : gameY;
 
-        if (desired != y) addon->SetPosition(addon->X, desired);
+        var current = root->GetYFloat();
+        if (Math.Abs(current - desired) > 0.5f) root->SetYFloat(desired);
 
-        state.Pushed = desired != baseY;
-        state.OrigY = baseY;
+        state.Pushed = Math.Abs(desired - gameY) > 0.5f;
         state.AfterY = desired;
     }
 
