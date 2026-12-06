@@ -62,20 +62,6 @@ public class DebugWindow : Window, IDisposable
 
         SettingsUi.Section("Experimental", () =>
         {
-            var roomy = config.FuriganaTooltips;
-            if (ImGui.Checkbox("Furigana Tooltips (Experimental)", ref roomy))
-            {
-                config.FuriganaTooltips = roomy;
-                config.Save();
-            }
-
-            var nameplates = config.NameplateFurigana;
-            if (ImGui.Checkbox("Nameplate Furigana (Experimental)", ref nameplates))
-            {
-                config.NameplateFurigana = nameplates;
-                config.Save();
-            }
-
             SettingsUi.Slider(config, "Height offset",
                 () => config.InlineVerticalOffset, v => config.InlineVerticalOffset = v,
                 -0.4f, 0.4f, defaults.InlineVerticalOffset);

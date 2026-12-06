@@ -26,11 +26,11 @@ public class Configuration : IPluginConfiguration
     /// <summary>Debug: outline each text node and each kanji word that gets furigana.</summary>
     public bool ShowInlineBoxes { get; set; } = false;
 
-    /// <summary>Experimental: give tooltip descriptions extra line spacing so the furigana has room.</summary>
+    /// <summary>Give tooltip descriptions extra line spacing so the furigana has room.</summary>
     public bool FuriganaTooltips { get; set; } = true;
 
-    /// <summary>Experimental: furigana on the name billboards above characters.</summary>
-    public bool NameplateFurigana { get; set; } = false;
+    /// <summary>Furigana on the name billboards above characters.</summary>
+    public bool NameplateFurigana { get; set; } = true;
 
 
 
@@ -61,6 +61,8 @@ public class Configuration : IPluginConfiguration
         InlineEnabled = d.InlineEnabled;
         InlineMatchColors = d.InlineMatchColors;
         InlineMinSize = d.InlineMinSize;
+        FuriganaTooltips = d.FuriganaTooltips;
+        NameplateFurigana = d.NameplateFurigana;
         Save();
     }
 
@@ -80,8 +82,6 @@ public class Configuration : IPluginConfiguration
         ShowInlineBoxes = d.ShowInlineBoxes;
         InlineVerticalOffset = d.InlineVerticalOffset;
         LogMeasurements = d.LogMeasurements;
-        FuriganaTooltips = d.FuriganaTooltips;
-        NameplateFurigana = d.NameplateFurigana;
         ShowHitBoxes = d.ShowHitBoxes;
         PopupTextSize = d.PopupTextSize;
         FuriganaSize = d.FuriganaSize;

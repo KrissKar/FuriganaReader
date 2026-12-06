@@ -58,6 +58,26 @@ public class ConfigWindow : Window, IDisposable
             config.Save();
         }
 
+        var tooltips = config.FuriganaTooltips;
+        if (ImGui.Checkbox("Furigana Tooltips", ref tooltips))
+        {
+            config.FuriganaTooltips = tooltips;
+            config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Adds line spacing to action and item tooltips so the furigana fits.");
+
+        var nameplates = config.NameplateFurigana;
+        if (ImGui.Checkbox("Nameplate Furigana", ref nameplates))
+        {
+            config.NameplateFurigana = nameplates;
+            config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Shows furigana on the names above characters.");
+
         SettingsUi.Slider(config, "Furigana text size",
             () => config.InlineMinSize, v => config.InlineMinSize = v,
             6f, 24f, defaults.InlineMinSize);
