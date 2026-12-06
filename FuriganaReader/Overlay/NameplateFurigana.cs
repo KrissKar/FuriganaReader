@@ -261,6 +261,10 @@ public sealed unsafe class NameplateFurigana : IDisposable
             list.Add(new Placement(t.Ruby, center, top + line * pitch + glyphInset));
         }
 
+        // Readings are often wider than their kanji. Ones that would touch are spread apart.
+        var rubyEm = em * RubySize(name) / Math.Max(1f, name->FontSize);
+        Spread(list, rubyEm);
+
         slot.Placements = list.ToArray();
         slot.SourceHash = hash;
         slot.Ready = true;
@@ -280,6 +284,55 @@ public sealed unsafe class NameplateFurigana : IDisposable
         return true;
     }
 
+    private static byte RubySize(AtkTextNode* name) =>
+        (byte)Math.Clamp((int)Math.Round(name->FontSize * RubyRatio), 8, 255);
+
+    // Same idea as the main overlay: readings on one line that collide are grouped, and each group
+    // is centred on where its members wanted to be, so the shift is shared on both sides.
+    private static void Spread(List<Placement> list, float rubyEm)
+    {
+        const float Gap = 2f;
+
+        var i = 0;
+        while (i < list.Count)
+        {
+            // One line at a time (placements are in reading order).
+            var j = i + 1;
+            while (j < list.Count && Math.Abs(list[j].GlyphTop - list[i].GlyphTop) < 0.5f) j++;
+
+            var clusters = new List<(int Start, int Count, float Sum, float Width)>();
+            for (var k = i; k < j; k++)
+            {
+                var w = list[k].Reading.Length * rubyEm;
+                clusters.Add((k, 1, list[k].CenterX - w / 2f, w));
+
+                while (clusters.Count > 1)
+                {
+                    var cur = clusters[^1];
+                    var prev = clusters[^2];
+                    var shift = prev.Width + Gap;
+                    if (prev.Sum / prev.Count + shift <= cur.Sum / cur.Count) break;
+
+                    clusters.RemoveAt(clusters.Count - 1);
+                    clusters[^1] = (prev.Start, prev.Count + cur.Count, prev.Sum + cur.Sum - cur.Count * shift, shift + cur.Width);
+                }
+            }
+
+            foreach (var cl in clusters)
+            {
+                var left = cl.Sum / cl.Count;
+                for (var k = cl.Start; k < cl.Start + cl.Count; k++)
+                {
+                    var w = list[k].Reading.Length * rubyEm;
+                    list[k] = list[k] with { CenterX = left + w / 2f };
+                    left += w + Gap;
+                }
+            }
+
+            i = j;
+        }
+    }
+
     // Size, colours, font and position of one reading. Called every frame, because the game changes
     // the name's look for targets, distance and so on.
     private void Style(AtkTextNode* name, AtkTextNode* node, Placement p)
@@ -287,7 +340,7 @@ public sealed unsafe class NameplateFurigana : IDisposable
         var nameNode = (AtkResNode*)name;
         var res = (AtkResNode*)node;
 
-        var size = (byte)Math.Clamp((int)Math.Round(name->FontSize * RubyRatio), 8, 255);
+        var size = RubySize(name);
         if (node->FontSize != size) node->FontSize = size;
 
         node->TextColor = name->TextColor;
@@ -296,7 +349,7 @@ public sealed unsafe class NameplateFurigana : IDisposable
         node->AlignmentFontType = (byte)((name->AlignmentFontType & 0xF0) | 7); // bottom centre
 
         // A box centred on the word, its bottom just above the word's line.
-        var width = (ushort)Math.Max(size * 8, 32);
+        var width = (ushort)Math.Max(32, size * (p.Reading.Length + 2)); // wide enough for the whole reading
         var height = (ushort)(size + 4);
         if (res->Width != width) res->SetWidth(width);
         if (res->Height != height) res->SetHeight(height);
