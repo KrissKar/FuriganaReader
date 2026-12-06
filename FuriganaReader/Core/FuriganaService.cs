@@ -128,7 +128,7 @@ public sealed class FuriganaService : IDisposable
 
         // Each line is its own sentence, so a quest title does not confuse the readings of its objective.
         foreach (var line in text.Split('\n'))
-            AnalyzeLine(t, line, tokens);
+            AnalyzeLine(t, WithoutIcons(line), tokens);
 
         AddSpacing(text, tokens);
 
@@ -136,6 +136,27 @@ public sealed class FuriganaService : IDisposable
         if (cache.Count > 5000) cache.Clear();
         cache[text] = result;
         return result;
+    }
+
+    // The game's icon glyphs (private use characters) mean nothing to the dictionary. A space in their
+    // place keeps the words on either side apart; the tokenizer drops spaces.
+    private static bool IsIcon(char ch) => ch >= '\uE000' && ch <= '\uF8FF';
+
+    private static string WithoutIcons(string line)
+    {
+        if (!HasIcon(line)) return line;
+
+        var chars = line.ToCharArray();
+        for (var k = 0; k < chars.Length; k++)
+            if (IsIcon(chars[k])) chars[k] = ' ';
+        return new string(chars);
+    }
+
+    private static bool HasIcon(string line)
+    {
+        foreach (var ch in line)
+            if (IsIcon(ch)) return true;
+        return false;
     }
 
     private void AnalyzeLine(MeCabIpaDicTagger t, string line, List<Token> tokens)

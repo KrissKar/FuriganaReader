@@ -7,7 +7,7 @@ using Lumina.Excel.Sheets;
 namespace FuriganaReader.Core;
 
 /// <summary>
-/// Cleans game text like <see cref="TextUtil.Clean"/>, and also keeps the colour that the text's
+/// Cleans game text like <see cref="TextUtil.Clean"/> (but keeps icon glyphs), and also keeps the colour that the text's
 /// own colour codes give each character (the game colours single words, such as green labels or
 /// item names, with codes inside the text instead of with the node's colour).
 /// </summary>
@@ -190,13 +190,12 @@ internal static class ColoredText
         }
     }
 
+    // Unlike TextUtil.Clean, the game's icon glyphs (target markers, gil and so on) are kept: they take
+    // up room on screen, and without them everything after an icon is measured too far left.
+    // FuriganaService ignores them when working out readings.
     private static void Append(char ch, StringBuilder sb, List<uint> fg, List<uint> eg, uint c, uint e)
     {
-        if (ch != '\n')
-        {
-            if (char.IsControl(ch)) return;
-            if (ch >= '' && ch <= '') return; // the game's icon glyphs
-        }
+        if (ch != '\n' && char.IsControl(ch)) return;
 
         sb.Append(ch);
         fg.Add(c);

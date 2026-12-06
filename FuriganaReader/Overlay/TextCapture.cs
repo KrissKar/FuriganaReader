@@ -38,6 +38,10 @@ public sealed unsafe class TextCapture : IDisposable
         "_PartyList", "_EnemyList", "_CastBar", "_LimitBreak",
     };
 
+    // Ignored for the text list above, but these still get furigana over their text:
+    // the player's cast bar, and the target and focus target bars (enemy names and their casts).
+    private static readonly string[] OverlayOnlyPrefixes = { "_CastBar", "_TargetInfo", "_FocusTargetInfo" };
+
     // Dialogue boxes fill in their text after they open, so check them more often.
     private static readonly HashSet<string> FastAddons = new() { "Talk", "_BattleTalk" };
 
@@ -119,12 +123,21 @@ public sealed unsafe class TextCapture : IDisposable
         return false;
     }
 
+    private static bool IsOverlayOnly(string name)
+    {
+        foreach (var prefix in OverlayOnlyPrefixes)
+            if (name.StartsWith(prefix, StringComparison.Ordinal))
+                return true;
+        return false;
+    }
+
     private void OnAddonEvent(AddonEvent type, AddonArgs args)
     {
         try
         {
             var name = args.AddonName;
-            if (IsIgnored(name)) return;
+            var ignored = IsIgnored(name);
+            if (ignored && !IsOverlayOnly(name)) return;
 
             var addon = (AtkUnitBase*)args.Addon.Address;
             if (addon == null) return;
@@ -144,7 +157,7 @@ public sealed unsafe class TextCapture : IDisposable
                 overlay.Collect(name, addon);
             }
 
-            if (!Enabled) return;
+            if (ignored || !Enabled) return;
 
             var fast = FastAddons.Contains(name);
             var baseMs = fast ? FastBaseMs : NormalBaseMs;
