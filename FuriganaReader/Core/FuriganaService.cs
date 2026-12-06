@@ -3,6 +3,8 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using NMeCab.Specialized;
 
@@ -188,7 +190,7 @@ public sealed class FuriganaService : IDisposable
         if (text.Length == 0) return;
 
         foreach (var node in tagger.Parse(text))
-            output.Add(MakeToken(node));
+            AddTokens(MakeToken(node), output);
     }
 
     // The tokenizer drops whitespace. Work out where the original text had some,
@@ -207,6 +209,74 @@ public sealed class FuriganaService : IDisposable
             if (start > pos) tokens[i] = tokens[i] with { SpaceBefore = true };
             pos = start + surface.Length;
         }
+    }
+
+    // A word with kana in the middle (呼び鈴, 取り消し) is split at that kana, so each kanji run gets
+    // its own reading and the kana in between gets none: 呼[よ]び鈴[りん] instead of one reading
+    // across the whole word.
+    private static void AddTokens(Token token, List<Token> output)
+    {
+        if (token.Ruby == null || !HasInnerKana(token.Body))
+        {
+            output.Add(token);
+            return;
+        }
+
+        var parts = SplitAtKana(token.Body, token.Ruby);
+        if (parts == null)
+        {
+            output.Add(token); // the reading does not line up with the kana: keep it whole
+            return;
+        }
+
+        for (var i = 0; i < parts.Count; i++)
+        {
+            var (text, ruby) = parts[i];
+            var prefix = i == 0 ? token.Prefix : string.Empty;
+            var tail = i == parts.Count - 1 ? token.Tail : string.Empty;
+            var space = i == 0 && token.SpaceBefore;
+            output.Add(new Token(prefix, text, ruby, tail, space));
+        }
+    }
+
+    private static bool HasInnerKana(string body)
+    {
+        for (var i = 1; i < body.Length - 1; i++)
+            if (TextUtil.IsKana(body[i]))
+                return true;
+        return false;
+    }
+
+    // Splits a word into runs of kanji and runs of kana and matches them against the reading:
+    // every kana run must appear in the reading as it is, every kanji run takes what lies between.
+    // Returns null when that is not possible.
+    private static List<(string Text, string? Ruby)>? SplitAtKana(string body, string reading)
+    {
+        var runs = new List<(string Text, bool Kana)>();
+        var start = 0;
+        while (start < body.Length)
+        {
+            var kana = TextUtil.IsKana(body[start]);
+            var end = start;
+            while (end < body.Length && TextUtil.IsKana(body[end]) == kana) end++;
+            runs.Add((body[start..end], kana));
+            start = end;
+        }
+
+        var pattern = new StringBuilder("^");
+        foreach (var (text, kana) in runs)
+            pattern.Append(kana ? Regex.Escape(TextUtil.ToHiragana(text)) : "(.+?)");
+        pattern.Append('$');
+
+        var match = Regex.Match(reading, pattern.ToString());
+        if (!match.Success) return null;
+
+        var result = new List<(string Text, string? Ruby)>();
+        var group = 1;
+        foreach (var (text, kana) in runs)
+            result.Add(kana ? (text, null) : (text, match.Groups[group++].Value));
+
+        return result;
     }
 
     private static Token MakeToken(MeCabIpaDicNode node)

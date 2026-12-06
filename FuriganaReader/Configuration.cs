@@ -29,6 +29,9 @@ public class Configuration : IPluginConfiguration
     /// <summary>Experimental: give tooltip descriptions extra line spacing so the furigana has room.</summary>
     public bool FuriganaTooltips { get; set; } = true;
 
+    /// <summary>Experimental: furigana on the name billboards above characters.</summary>
+    public bool NameplateFurigana { get; set; } = false;
+
 
 
     /// <summary>Debug: log how the game measured each piece of text (see /xllog).</summary>
@@ -78,6 +81,7 @@ public class Configuration : IPluginConfiguration
         InlineVerticalOffset = d.InlineVerticalOffset;
         LogMeasurements = d.LogMeasurements;
         FuriganaTooltips = d.FuriganaTooltips;
+        NameplateFurigana = d.NameplateFurigana;
         ShowHitBoxes = d.ShowHitBoxes;
         PopupTextSize = d.PopupTextSize;
         FuriganaSize = d.FuriganaSize;

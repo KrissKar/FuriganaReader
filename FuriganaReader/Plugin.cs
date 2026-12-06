@@ -32,6 +32,7 @@ public sealed class Plugin : IDalamudPlugin
     public HoverPopup Hover { get; }
     public FuriganaOverlay Overlay { get; }
     public TextCapture Capture { get; }
+    public NameplateFurigana Nameplates { get; }
 
     public readonly WindowSystem WindowSystem = new("FuriganaReader");
     private ConfigWindow ConfigWindow { get; init; }
@@ -48,6 +49,7 @@ public sealed class Plugin : IDalamudPlugin
         Hover = new HoverPopup(Furigana, Configuration);
         Overlay = new FuriganaOverlay(Furigana, Configuration);
         Capture = new TextCapture(Furigana, Hover, Overlay);
+        Nameplates = new NameplateFurigana(Furigana, Configuration);
 
         ConfigWindow = new ConfigWindow(this);
         DebugWindow = new DebugWindow(this);
@@ -88,6 +90,7 @@ public sealed class Plugin : IDalamudPlugin
         DictionaryWindow.Dispose();
 
         Capture.Dispose();
+        Nameplates.Dispose();
         Overlay.Dispose();
         Furigana.Dispose();
 
