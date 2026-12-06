@@ -99,7 +99,8 @@ public sealed unsafe class FuriganaOverlay : IDisposable
 
     private readonly record struct BoxItem(Vector2 Min, Vector2 Max, uint Color, string? Label);
 
-    private sealed record TextInfo(string Clean, bool HasKanji);
+    // Colors and Edges: per character colour from the text's own colour codes (0 = node colour), or null.
+    private sealed record TextInfo(string Clean, bool HasKanji, uint[]? Colors, uint[]? Edges);
 
     private readonly record struct LayoutKey(string Text, byte FontSize, byte CharSpacing, byte LineSpacing, int Width, byte Px);
 
@@ -355,8 +356,9 @@ public sealed unsafe class FuriganaOverlay : IDisposable
         if (!textCache.TryGetValue(raw, out var info))
         {
             if (textCache.Count > 4000) textCache.Clear();
-            var clean = TextUtil.Clean(raw);
-            info = new TextInfo(clean, TextUtil.HasKanji(clean));
+            // Read from the bytes: the colour values inside the text do not survive conversion to a string.
+            var clean = ColoredText.Clean(tn->NodeText.AsSpan(), out var colors, out var edges);
+            info = new TextInfo(clean, TextUtil.HasKanji(clean), colors, edges);
             textCache[raw] = info;
         }
 
@@ -400,30 +402,10 @@ public sealed unsafe class FuriganaOverlay : IDisposable
             layouts[key] = layout;
         }
 
-        // Colors.
-        uint color;
-        uint edge;
-        if (config.InlineMatchColors)
-        {
-            var ta = (byte)Math.Clamp(tn->TextColor.A * alpha, 0f, 255f);
-            color = Pack(tn->TextColor.R, tn->TextColor.G, tn->TextColor.B, ta);
-
-            var ea = (byte)Math.Clamp(tn->EdgeColor.A * alpha, 0f, 255f);
-            edge = ea == 0 ? 0u : Pack(tn->EdgeColor.R, tn->EdgeColor.G, tn->EdgeColor.B, ea);
-
-            // Dark text (dialogue on parchment, for example) turns into a smudge when outlined at
-            // this size, and text whose outline is about as bright as itself gains nothing from one.
-            var textLum = (0.299f * tn->TextColor.R + 0.587f * tn->TextColor.G + 0.114f * tn->TextColor.B) / 255f;
-            var edgeLum = (0.299f * tn->EdgeColor.R + 0.587f * tn->EdgeColor.G + 0.114f * tn->EdgeColor.B) / 255f;
-            if (textLum < 0.4f || Math.Abs(textLum - edgeLum) < 0.25f)
-                edge = 0u;
-        }
-        else
-        {
-            var a = (byte)Math.Clamp(255f * alpha, 0f, 255f);
-            color = Pack(255, 255, 255, a);
-            edge = Pack(0, 0, 0, a);
-        }
+        // Colors: the node's own colours, unless a colour code inside the text colours that word.
+        var nodeColor = Pack(tn->TextColor.R, tn->TextColor.G, tn->TextColor.B, tn->TextColor.A);
+        var nodeEdge = Pack(tn->EdgeColor.R, tn->EdgeColor.G, tn->EdgeColor.B, tn->EdgeColor.A);
+        var (color, edge) = ReadingColors(nodeColor, nodeEdge, alpha);
 
         // Sizes on screen: the measured size in the node's own units times the real scale.
         var emPx = layout.Em * scale.X;
@@ -538,8 +520,21 @@ public sealed unsafe class FuriganaOverlay : IDisposable
                         : glyphTop - rubyPx * 1.05f) + config.InlineVerticalOffset * emPx;
                     var centerX = lineLeft + (left + right) / 2f;
 
+                    var spanColor = color;
+                    var spanEdge = edge;
+                    if (config.InlineMatchColors && (info.Colors != null || info.Edges != null) && i < text.Length)
+                    {
+                        var fgCode = info.Colors?[i] ?? 0u;
+                        var edgeCode = info.Edges?[i] ?? 0u;
+                        if (fgCode != 0 || edgeCode != 0)
+                        {
+                            (spanColor, spanEdge) = ReadingColors(
+                                fgCode != 0 ? fgCode : nodeColor, edgeCode != 0 ? edgeCode : nodeEdge, alpha);
+                        }
+                    }
+
                     rubies.Add(new RubyItem(
-                        reading, centerX, y, rubyPx, color, edge, groupBase + ln, hasClip, clipMin, clipMax, currentStackKey));
+                        reading, centerX, y, rubyPx, spanColor, spanEdge, groupBase + ln, hasClip, clipMin, clipMax, currentStackKey));
 
                     if (config.ShowInlineBoxes)
                     {
@@ -963,6 +958,36 @@ public sealed unsafe class FuriganaOverlay : IDisposable
         }
 
         return list.ToArray();
+    }
+
+    // Text and outline colour of a reading, from the colours of the text under it (ImGui packed).
+    private (uint Color, uint Edge) ReadingColors(uint textColor, uint edgeColor, float alpha)
+    {
+        if (!config.InlineMatchColors)
+        {
+            var a = (byte)Math.Clamp(255f * alpha, 0f, 255f);
+            return (Pack(255, 255, 255, a), Pack(0, 0, 0, a));
+        }
+
+        byte R(uint v) => (byte)(v & 0xFF);
+        byte G(uint v) => (byte)((v >> 8) & 0xFF);
+        byte B(uint v) => (byte)((v >> 16) & 0xFF);
+        byte A(uint v) => (byte)(v >> 24);
+
+        var ta = (byte)Math.Clamp(A(textColor) * alpha, 0f, 255f);
+        var color = Pack(R(textColor), G(textColor), B(textColor), ta);
+
+        var ea = (byte)Math.Clamp(A(edgeColor) * alpha, 0f, 255f);
+        var edge = ea == 0 ? 0u : Pack(R(edgeColor), G(edgeColor), B(edgeColor), ea);
+
+        // Dark text (dialogue on parchment, for example) turns into a smudge when outlined at
+        // this size, and text whose outline is about as bright as itself gains nothing from one.
+        var textLum = (0.299f * R(textColor) + 0.587f * G(textColor) + 0.114f * B(textColor)) / 255f;
+        var edgeLum = (0.299f * R(edgeColor) + 0.587f * G(edgeColor) + 0.114f * B(edgeColor)) / 255f;
+        if (textLum < 0.4f || Math.Abs(textLum - edgeLum) < 0.25f)
+            edge = 0u;
+
+        return (color, edge);
     }
 
     private static uint Pack(byte r, byte g, byte b, byte a) =>
