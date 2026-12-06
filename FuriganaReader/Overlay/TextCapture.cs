@@ -134,7 +134,11 @@ public sealed unsafe class TextCapture : IDisposable
                 // Hover check runs every frame for every open window, but it only compares
                 // numbers until the mouse is actually inside a text box, so it is cheap.
                 if (hover.Active)
+                {
+                    var th = FrameStats.Start();
                     HitTest(name, addon->Scale, &addon->UldManager, hover.MousePos, 0);
+                    FrameStats.Stop(FrameStats.Part.Hover, th);
+                }
 
                 // Furigana drawn over the text of this window.
                 overlay.Collect(name, addon);
@@ -164,34 +168,47 @@ public sealed unsafe class TextCapture : IDisposable
             if (type == AddonEvent.PostDraw && now - state.LastScan < state.IntervalMs) return;
             state.LastScan = now;
 
-            var found = new List<string>();
-            CollectText(&addon->UldManager, found, 0);
-
-            // Fingerprint of everything on screen in this window.
-            var hash = new HashCode();
-            foreach (var raw in found) hash.Add(raw);
-            var fingerprint = hash.ToHashCode();
-
-            if (type == AddonEvent.PostSetup || fingerprint != state.Fingerprint)
-                state.IntervalMs = baseMs; // opened or changed: check quickly
-            else
-                state.IntervalMs = Math.Min(state.IntervalMs * 2, maxMs); // unchanged: slow down
-
-            state.Fingerprint = fingerprint;
-
-            // A window that just opened counts as a fresh sighting of its lines.
-            var bump = type == AddonEvent.PostSetup;
-
-            foreach (var raw in found)
+            var tc = FrameStats.Start();
+            try
             {
-                var clean = TextUtil.Clean(raw);
-                if (clean.Length == 0 || !TextUtil.HasKanji(clean)) continue;
-                Add(name, clean, bump);
+                ScanWindow(name, addon, state, type, baseMs, maxMs);
+            }
+            finally
+            {
+                FrameStats.Stop(FrameStats.Part.Capture, tc);
             }
         }
         catch (Exception ex)
         {
             Plugin.Log.Error(ex, "[Furigana] failed to read addon text");
+        }
+    }
+
+    private void ScanWindow(string name, AtkUnitBase* addon, ScanState state, AddonEvent type, int baseMs, int maxMs)
+    {
+        var found = new List<string>();
+        CollectText(&addon->UldManager, found, 0);
+
+        // Fingerprint of everything on screen in this window.
+        var hash = new HashCode();
+        foreach (var raw in found) hash.Add(raw);
+        var fingerprint = hash.ToHashCode();
+
+        if (type == AddonEvent.PostSetup || fingerprint != state.Fingerprint)
+            state.IntervalMs = baseMs; // opened or changed: check quickly
+        else
+            state.IntervalMs = Math.Min(state.IntervalMs * 2, maxMs); // unchanged: slow down
+
+        state.Fingerprint = fingerprint;
+
+        // A window that just opened counts as a fresh sighting of its lines.
+        var bump = type == AddonEvent.PostSetup;
+
+        foreach (var raw in found)
+        {
+            var clean = TextUtil.Clean(raw);
+            if (clean.Length == 0 || !TextUtil.HasKanji(clean)) continue;
+            Add(name, clean, bump);
         }
     }
 

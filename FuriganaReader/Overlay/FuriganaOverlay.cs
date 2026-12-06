@@ -233,10 +233,25 @@ public sealed unsafe class FuriganaOverlay : IDisposable
     public void Collect(string addonName, AtkUnitBase* addon)
     {
         // Tooltip spacing first, so the furigana below is laid out on the final geometry.
+        var t0 = FrameStats.Start();
         roomy.Apply(addonName, addon);
+        FrameStats.Stop(FrameStats.Part.Tooltips, t0);
 
         if (!config.InlineEnabled) return;
 
+        var t1 = FrameStats.Start();
+        try
+        {
+            CollectWindow(addonName, addon);
+        }
+        finally
+        {
+            FrameStats.Stop(FrameStats.Part.Overlay, t1);
+        }
+    }
+
+    private void CollectWindow(string addonName, AtkUnitBase* addon)
+    {
         var manager = &addon->UldManager;
 
         // Safety net in case the ImGui pass is not running (it normally empties these every frame).
@@ -318,6 +333,7 @@ public sealed unsafe class FuriganaOverlay : IDisposable
 
             if (node->Type == NodeType.Text)
             {
+                FrameStats.CountTextNode();
                 ProcessText((AtkTextNode*)node);
             }
             else if ((int)node->Type >= 1000 && depth < 8)
@@ -794,7 +810,22 @@ public sealed unsafe class FuriganaOverlay : IDisposable
     /// <summary>Paints everything collected this frame. Runs inside the ImGui pass.</summary>
     public void Draw()
     {
+        var t0 = FrameStats.Start();
+        try
+        {
+            DrawCollected();
+        }
+        finally
+        {
+            FrameStats.Stop(FrameStats.Part.Draw, t0);
+            FrameStats.EndFrame();
+        }
+    }
+
+    private void DrawCollected()
+    {
         nextGroup = 0;
+        FrameStats.CountReadings(rubies.Count);
 
         if (rubies.Count == 0 && boxes.Count == 0)
         {
