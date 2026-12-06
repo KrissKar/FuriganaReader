@@ -5,8 +5,9 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using Dalamud.Bindings.ImGui;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using FuriganaReader.Core;
 
-namespace SamplePlugin;
+namespace FuriganaReader.Overlay;
 
 /// <summary>Geometry helpers for game UI nodes.</summary>
 internal static unsafe class NodeGeometry
@@ -81,7 +82,7 @@ internal static unsafe class NodeGeometry
 /// matches the real font, including narrow kana and brackets. Measuring is done once per piece
 /// of text and remembered.
 /// </summary>
-public sealed unsafe class InlineFurigana : IDisposable
+public sealed unsafe class FuriganaOverlay : IDisposable
 {
     private readonly record struct RubySpan(int Start, int Length, string Ruby);
 
@@ -147,7 +148,7 @@ public sealed unsafe class InlineFurigana : IDisposable
     // Furigana is this fraction of its text's size, but never smaller than the "Furigana text size" setting.
     private const float RubyRatio = 0.62f;
 
-    private readonly RoomyTooltips roomy;
+    private readonly FuriganaTooltips roomy;
     private string? dumpTarget;
 
     // Windows whose content is clipped by the game in a way node flags do not show (the map hides
@@ -160,11 +161,11 @@ public sealed unsafe class InlineFurigana : IDisposable
     private readonly List<WindowRect> windows = new();
     private readonly HashSet<string> loggedAddons = new();
 
-    public InlineFurigana(FuriganaService furigana, Configuration config)
+    public FuriganaOverlay(FuriganaService furigana, Configuration config)
     {
         this.furigana = furigana;
         this.config = config;
-        roomy = new RoomyTooltips(config);
+        roomy = new FuriganaTooltips(config);
     }
 
     public void Dispose() => roomy.Dispose();
@@ -517,7 +518,7 @@ public sealed unsafe class InlineFurigana : IDisposable
 
                     var glyphTop = top + ln * pitchPx + glyphInsetPx;
                     var y = (roomy.IsManaged(node)
-                        ? glyphTop - rubyPx * RoomyTooltips.RubyLift - RoomyTooltips.RubyLiftPx
+                        ? glyphTop - rubyPx * FuriganaTooltips.RubyLift - FuriganaTooltips.RubyLiftPx
                         : glyphTop - rubyPx * 1.05f) + config.InlineVerticalOffset * emPx;
                     var centerX = lineLeft + (left + right) / 2f;
 

@@ -4,8 +4,9 @@ using System.Threading;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.ClientState.Keys;
 using Dalamud.Interface.Utility;
+using FuriganaReader.Core;
 
-namespace SamplePlugin;
+namespace FuriganaReader.Overlay;
 
 /// <summary>
 /// A text node the mouse is currently over: its window, text and its box on screen.

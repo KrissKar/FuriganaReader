@@ -6,7 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using NMeCab.Specialized;
 
-namespace SamplePlugin;
+namespace FuriganaReader.Core;
 
 /// <summary>
 /// One piece of a sentence. If Ruby is not null, it is the hiragana reading of Body.
@@ -28,7 +28,7 @@ public sealed class FuriganaService : IDisposable
     private volatile bool disposed;
 
     /// <summary>Reading corrections from the shipped and user override files.</summary>
-    public OverrideStore Overrides { get; }
+    public UserDictionary Overrides { get; }
 
     /// <summary>Completes when dictionary loading has finished (successfully or not).</summary>
     public Task LoadTask { get; }
@@ -40,7 +40,7 @@ public sealed class FuriganaService : IDisposable
     public FuriganaService()
     {
         // When the override files change, forget old results so the new readings show up.
-        Overrides = new OverrideStore(ClearCache);
+        Overrides = new UserDictionary(ClearCache);
 
         // Loading the dictionary takes a moment, so never do it on the game thread.
         LoadTask = Task.Run(Load);

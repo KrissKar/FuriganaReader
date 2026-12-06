@@ -6,7 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace SamplePlugin;
+namespace FuriganaReader.Core;
 
 /// <summary>
 /// One piece of an override line. Reading is null for context text (it gets its normal reading).
@@ -32,7 +32,7 @@ public sealed record UserEntryInfo(string Raw, string Match, OverridePart[] Part
 /// The whole line (without brackets) is the text to match, so extra words act as context.
 /// The user's file is normally edited through the My Dictionary window.
 /// </summary>
-public sealed class OverrideStore : IDisposable
+public sealed class UserDictionary : IDisposable
 {
     private const string ShippedFileName = "overrides.default.txt";
     private const string UserFileName = "overrides.user.txt";
@@ -83,7 +83,7 @@ public sealed class OverrideStore : IDisposable
     /// <summary>Lines that could not be understood, for display in the settings window.</summary>
     public IReadOnlyList<string> Problems { get; private set; } = Array.Empty<string>();
 
-    public OverrideStore(Action onChanged)
+    public UserDictionary(Action onChanged)
     {
         this.onChanged = onChanged;
 

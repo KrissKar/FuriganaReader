@@ -4,14 +4,15 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
+using FuriganaReader.Overlay;
 
-namespace SamplePlugin.Windows;
+namespace FuriganaReader.Windows;
 
 /// <summary>
 /// Debug Menu: dictionary status, tuning and debug options, and the list of captured lines.
 /// Opened from the Debug Menu button in the settings window.
 /// </summary>
-public class MainWindow : Window, IDisposable
+public class DebugWindow : Window, IDisposable
 {
     // A line counts as "being hovered" if the mouse was over it this recently.
     private const long HighlightMs = 300;
@@ -22,7 +23,7 @@ public class MainWindow : Window, IDisposable
     private readonly Plugin plugin;
     private string dumpName = "ActionDetail";
 
-    public MainWindow(Plugin plugin)
+    public DebugWindow(Plugin plugin)
         : base("Debug Menu##FuriganaDebugMain")
     {
         SizeConstraints = new WindowSizeConstraints
@@ -61,10 +62,10 @@ public class MainWindow : Window, IDisposable
 
         SettingsUi.Section("Experimental", () =>
         {
-            var roomy = config.RoomyTooltips;
+            var roomy = config.FuriganaTooltips;
             if (ImGui.Checkbox("Furigana Tooltips (Experimental)", ref roomy))
             {
-                config.RoomyTooltips = roomy;
+                config.FuriganaTooltips = roomy;
                 config.Save();
             }
 
@@ -128,7 +129,7 @@ public class MainWindow : Window, IDisposable
             {
                 ImGui.SameLine();
                 if (ImGui.SmallButton("Measure and log again"))
-                    plugin.Inline.ClearLayouts();
+                    plugin.Overlay.ClearLayouts();
             }
 
             ImGui.Spacing();
@@ -136,7 +137,7 @@ public class MainWindow : Window, IDisposable
             ImGui.InputText("##dumpname", ref dumpName, 64);
             ImGui.SameLine();
             if (ImGui.Button("Dump next time it opens"))
-                plugin.Inline.RequestDump(dumpName);
+                plugin.Overlay.RequestDump(dumpName);
 
             ImGui.TextDisabled("Then open that window in game (for tooltips, hover the item). Result is in /xllog.");
 

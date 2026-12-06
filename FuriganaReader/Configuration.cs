@@ -1,7 +1,7 @@
 using System;
 using Dalamud.Configuration;
 
-namespace SamplePlugin;
+namespace FuriganaReader;
 
 [Serializable]
 public class Configuration : IPluginConfiguration
@@ -27,7 +27,7 @@ public class Configuration : IPluginConfiguration
     public bool ShowInlineBoxes { get; set; } = false;
 
     /// <summary>Experimental: give tooltip descriptions extra line spacing so the furigana has room.</summary>
-    public bool RoomyTooltips { get; set; } = true;
+    public bool FuriganaTooltips { get; set; } = true;
 
 
 
@@ -77,7 +77,7 @@ public class Configuration : IPluginConfiguration
         ShowInlineBoxes = d.ShowInlineBoxes;
         InlineVerticalOffset = d.InlineVerticalOffset;
         LogMeasurements = d.LogMeasurements;
-        RoomyTooltips = d.RoomyTooltips;
+        FuriganaTooltips = d.FuriganaTooltips;
         ShowHitBoxes = d.ShowHitBoxes;
         PopupTextSize = d.PopupTextSize;
         FuriganaSize = d.FuriganaSize;

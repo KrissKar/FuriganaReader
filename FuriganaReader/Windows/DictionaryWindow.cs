@@ -8,8 +8,9 @@ using Dalamud.Interface;
 using Dalamud.Interface.Utility;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
+using FuriganaReader.Core;
 
-namespace SamplePlugin.Windows;
+namespace FuriganaReader.Windows;
 
 /// <summary>
 /// The user's own reading corrections. Type a word, type a reading for each run of kanji,
@@ -65,7 +66,7 @@ public class DictionaryWindow : Window, IDisposable
     // The top part: word box, one reading box per run of kanji, and the add button.
     // Every box is a group of a title line and an input box, and every group in a row starts at the
     // same height, so the titles and the boxes line up.
-    private void DrawEntryRow(OverrideStore store, float scale)
+    private void DrawEntryRow(UserDictionary store, float scale)
     {
         var lineHeight = ImGui.GetTextLineHeight();
         var spacing = 8f * scale;
@@ -155,7 +156,7 @@ public class DictionaryWindow : Window, IDisposable
     }
 
     // The bottom part: the user's entries, newest first.
-    private void DrawEntryList(OverrideStore store, float scale)
+    private void DrawEntryList(UserDictionary store, float scale)
     {
         ImGui.TextUnformatted("My Entries");
         ImGui.SameLine();
@@ -305,7 +306,7 @@ public class DictionaryWindow : Window, IDisposable
         return true;
     }
 
-    private void TryAdd(OverrideStore store)
+    private void TryAdd(UserDictionary store)
     {
         // Build the file line, e.g. 狼[おおかみ]の首輪[くびわ].
         var line = string.Concat(segments.Select(s => s.IsKanji ? $"{s.Text}[{s.Reading.Trim()}]" : s.Text));

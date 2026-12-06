@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using FuriganaReader.Core;
 
-namespace SamplePlugin;
+namespace FuriganaReader.Overlay;
 
 /// <summary>
 /// Draws tokens as text with small furigana above each kanji word.

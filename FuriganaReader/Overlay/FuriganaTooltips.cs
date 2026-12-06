@@ -4,8 +4,9 @@ using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using FFXIVClientStructs.FFXIV.Client.Graphics.Kernel;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using FuriganaReader.Core;
 
-namespace SamplePlugin;
+namespace FuriganaReader.Overlay;
 
 /// <summary>
 /// Makes room for furigana inside tooltips. Every visible text node with kanji gets enough room
@@ -17,7 +18,7 @@ namespace SamplePlugin;
 /// is remembered and checked each frame. A change is only taken back while the node still holds
 /// the value this code set, and the layout is then rebuilt from the game's own numbers.
 /// </summary>
-public sealed unsafe class RoomyTooltips : IDisposable
+public sealed unsafe class FuriganaTooltips : IDisposable
 {
     private sealed class State
     {
@@ -71,7 +72,7 @@ public sealed unsafe class RoomyTooltips : IDisposable
     private readonly Dictionary<nint, State> states = new();
     private readonly HashSet<nint> managed = new();
 
-    public RoomyTooltips(Configuration config)
+    public FuriganaTooltips(Configuration config)
     {
         this.config = config;
 
@@ -162,7 +163,7 @@ public sealed unsafe class RoomyTooltips : IDisposable
         {
             states.TryGetValue((nint)addon, out var state);
 
-            var enabled = config.RoomyTooltips;
+            var enabled = config.FuriganaTooltips;
             if (!enabled && (state == null || !state.Active))
             {
                 if (state != null && addon->RootNode != null) KeepOnScreen(addon, addon->RootNode, state);

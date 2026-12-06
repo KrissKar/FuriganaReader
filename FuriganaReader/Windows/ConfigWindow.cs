@@ -3,7 +3,7 @@ using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Windowing;
 
-namespace SamplePlugin.Windows;
+namespace FuriganaReader.Windows;
 
 /// <summary>Settings window. Every change is saved right away.</summary>
 public class ConfigWindow : Window, IDisposable

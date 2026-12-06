@@ -5,8 +5,9 @@ using System;
 using System.Collections.Generic;
 using System.Numerics;
 using System.Threading.Tasks;
+using FuriganaReader.Core;
 
-namespace SamplePlugin;
+namespace FuriganaReader.Overlay;
 
 public sealed class CapturedLine
 {
@@ -57,7 +58,7 @@ public sealed unsafe class TextCapture : IDisposable
 
     private readonly FuriganaService furigana;
     private readonly HoverPopup hover;
-    private readonly InlineFurigana inlineFurigana;
+    private readonly FuriganaOverlay overlay;
     private readonly List<CapturedLine> lines = new();
     private readonly Dictionary<string, CapturedLine> byKey = new();
     private readonly Dictionary<string, ScanState> states = new();
@@ -67,11 +68,11 @@ public sealed unsafe class TextCapture : IDisposable
     // Only touched on the game's main thread (addon events and ImGui drawing).
     public IReadOnlyList<CapturedLine> Lines => lines;
 
-    public TextCapture(FuriganaService furigana, HoverPopup hover, InlineFurigana inlineFurigana)
+    public TextCapture(FuriganaService furigana, HoverPopup hover, FuriganaOverlay overlay)
     {
         this.furigana = furigana;
         this.hover = hover;
-        this.inlineFurigana = inlineFurigana;
+        this.overlay = overlay;
 
         hover.Hovered += OnHovered;
 
@@ -136,7 +137,7 @@ public sealed unsafe class TextCapture : IDisposable
                     HitTest(name, addon->Scale, &addon->UldManager, hover.MousePos, 0);
 
                 // Furigana drawn over the text of this window.
-                inlineFurigana.Collect(name, addon);
+                overlay.Collect(name, addon);
             }
 
             if (!Enabled) return;

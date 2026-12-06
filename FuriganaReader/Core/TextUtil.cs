@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace SamplePlugin;
+namespace FuriganaReader.Core;
 
 internal static class TextUtil
 {

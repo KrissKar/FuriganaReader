@@ -1,11 +1,15 @@
+using System;
+using System.IO;
 using Dalamud.Game.Command;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
-using SamplePlugin.Windows;
+using FuriganaReader.Core;
+using FuriganaReader.Overlay;
+using FuriganaReader.Windows;
 
-namespace SamplePlugin;
+namespace FuriganaReader;
 
 public sealed class Plugin : IDalamudPlugin
 {
@@ -25,26 +29,27 @@ public sealed class Plugin : IDalamudPlugin
 
     public FuriganaService Furigana { get; }
     public HoverPopup Hover { get; }
-    public InlineFurigana Inline { get; }
+    public FuriganaOverlay Overlay { get; }
     public TextCapture Capture { get; }
 
-    public readonly WindowSystem WindowSystem = new("SamplePlugin");
+    public readonly WindowSystem WindowSystem = new("FuriganaReader");
     private ConfigWindow ConfigWindow { get; init; }
-    private MainWindow DebugWindow { get; init; }
+    private DebugWindow DebugWindow { get; init; }
     private DictionaryWindow DictionaryWindow { get; init; }
 
     public Plugin()
     {
+        MigrateFromSamplePlugin();
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
 
         // Loads the override files and starts loading the dictionary in the background.
         Furigana = new FuriganaService();
         Hover = new HoverPopup(Furigana, Configuration);
-        Inline = new InlineFurigana(Furigana, Configuration);
-        Capture = new TextCapture(Furigana, Hover, Inline);
+        Overlay = new FuriganaOverlay(Furigana, Configuration);
+        Capture = new TextCapture(Furigana, Hover, Overlay);
 
         ConfigWindow = new ConfigWindow(this);
-        DebugWindow = new MainWindow(this);
+        DebugWindow = new DebugWindow(this);
         DictionaryWindow = new DictionaryWindow(this);
 
         WindowSystem.AddWindow(ConfigWindow);
@@ -58,7 +63,7 @@ public sealed class Plugin : IDalamudPlugin
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
         PluginInterface.UiBuilder.Draw += Hover.Draw;
-        PluginInterface.UiBuilder.Draw += Inline.Draw;
+        PluginInterface.UiBuilder.Draw += Overlay.Draw;
 
         // Both buttons in the plugin installer open the settings window.
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
@@ -71,7 +76,7 @@ public sealed class Plugin : IDalamudPlugin
     {
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
         PluginInterface.UiBuilder.Draw -= Hover.Draw;
-        PluginInterface.UiBuilder.Draw -= Inline.Draw;
+        PluginInterface.UiBuilder.Draw -= Overlay.Draw;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleConfigUi;
 
@@ -82,7 +87,7 @@ public sealed class Plugin : IDalamudPlugin
         DictionaryWindow.Dispose();
 
         Capture.Dispose();
-        Inline.Dispose();
+        Overlay.Dispose();
         Furigana.Dispose();
 
         CommandManager.RemoveHandler(CommandName);
@@ -91,6 +96,49 @@ public sealed class Plugin : IDalamudPlugin
     private void OnCommand(string command, string args)
     {
         ConfigWindow.Toggle();
+    }
+
+    // The plugin used to be called SamplePlugin, and Dalamud keeps saved data under the plugin's name.
+    // On first load under the new name, copy the old settings and the user's dictionary across.
+    // Nothing is copied over data that already exists, and the old files are left in place.
+    private static void MigrateFromSamplePlugin()
+    {
+        const string oldName = "SamplePlugin";
+
+        try
+        {
+            var newDir = PluginInterface.GetPluginConfigDirectory();
+            var configsRoot = Path.GetDirectoryName(newDir);
+            if (configsRoot == null) return;
+
+            var oldJson = Path.Combine(configsRoot, oldName + ".json");
+            var newJson = Path.Combine(configsRoot, PluginInterface.InternalName + ".json");
+            if (File.Exists(oldJson) && !File.Exists(newJson))
+            {
+                // The saved file names the settings class with its old namespace and assembly.
+                var json = File.ReadAllText(oldJson).Replace(oldName, PluginInterface.InternalName);
+                File.WriteAllText(newJson, json);
+                Log.Information("[Furigana] copied settings from SamplePlugin");
+            }
+
+            var oldDir = Path.Combine(configsRoot, oldName);
+            if (Directory.Exists(oldDir))
+            {
+                Directory.CreateDirectory(newDir);
+                foreach (var oldFile in Directory.GetFiles(oldDir))
+                {
+                    var newFile = Path.Combine(newDir, Path.GetFileName(oldFile));
+                    if (File.Exists(newFile)) continue;
+
+                    File.Copy(oldFile, newFile);
+                    Log.Information("[Furigana] copied {File} from SamplePlugin", Path.GetFileName(oldFile));
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "[Furigana] could not copy saved data from SamplePlugin");
+        }
     }
 
     public void ToggleConfigUi() => ConfigWindow.Toggle();

@@ -3,7 +3,7 @@ using System.Globalization;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 
-namespace SamplePlugin.Windows;
+namespace FuriganaReader.Windows;
 
 /// <summary>Small helpers shared by the settings and debug windows.</summary>
 internal static class SettingsUi
