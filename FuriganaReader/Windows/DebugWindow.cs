@@ -111,6 +111,16 @@ public class DebugWindow : Window, IDisposable
 
         SettingsUi.Section("Debug", () =>
         {
+            // Frame cost of each part, averaged over the last second.
+            var ms = FrameStats.Ms;
+            var total = 0.0;
+            foreach (var v in ms) total += v;
+            ImGui.TextUnformatted($"Frame cost: {total:0.000} ms");
+            ImGui.TextDisabled(
+                $"tooltips {ms[0]:0.000}  overlay {ms[1]:0.000}  hover {ms[2]:0.000}  capture {ms[3]:0.000}  draw {ms[4]:0.000}");
+            ImGui.TextDisabled($"text nodes {FrameStats.TextNodes:0}  readings {FrameStats.Readings:0} per frame");
+            ImGui.Spacing();
+
             var showInlineBoxes = config.ShowInlineBoxes;
             if (ImGui.Checkbox("Show UI wireframe boxes", ref showInlineBoxes))
             {
