@@ -30,6 +30,7 @@ public sealed class Plugin : IDalamudPlugin
     public Configuration Configuration { get; init; }
 
     public FuriganaService Furigana { get; }
+    public Meanings Meanings { get; }
     public HoverPopup Hover { get; }
     public FuriganaOverlay Overlay { get; }
     public TextCapture Capture { get; }
@@ -48,7 +49,8 @@ public sealed class Plugin : IDalamudPlugin
         // Loads the override files and starts loading the dictionary in the background.
         Furigana = new FuriganaService();
         Hover = new HoverPopup(Furigana, Configuration);
-        Overlay = new FuriganaOverlay(Furigana, Configuration);
+        Meanings = new Meanings();
+        Overlay = new FuriganaOverlay(Furigana, Meanings, Configuration);
         Capture = new TextCapture(Furigana, Hover, Overlay);
         Nameplates = new NameplateFurigana(Furigana, Configuration);
 

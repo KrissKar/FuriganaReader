@@ -78,6 +78,38 @@ public class ConfigWindow : Window, IDisposable
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip("Shows furigana on the names above characters.");
 
+        var meanings = config.WordMeanings;
+        if (ImGui.Checkbox("Word meanings on hover", ref meanings))
+        {
+            config.WordMeanings = meanings;
+            config.Save();
+        }
+
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("Shows the English meanings of a word while the mouse is over it.");
+
+        // Look of the meaning box, only while meanings are on.
+        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(!config.WordMeanings))
+        {
+            ImGui.Indent();
+            ImGui.TextUnformatted("Box style:");
+            ImGui.SameLine();
+            if (ImGui.RadioButton("Game banner", config.MeaningBoxStyle == 0))
+            {
+                config.MeaningBoxStyle = 0;
+                config.Save();
+            }
+
+            ImGui.SameLine();
+            if (ImGui.RadioButton("Simple box", config.MeaningBoxStyle == 1))
+            {
+                config.MeaningBoxStyle = 1;
+                config.Save();
+            }
+
+            ImGui.Unindent();
+        }
+
         SettingsUi.Slider(config, "Furigana text size",
             () => config.InlineMinSize, v => config.InlineMinSize = v,
             6f, 24f, defaults.InlineMinSize);

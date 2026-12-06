@@ -19,6 +19,15 @@ public sealed record Token(string Prefix, string Body, string? Ruby, string Tail
 {
     public string Surface => Prefix + Body + Tail;
 
+    /// <summary>Dictionary form of the word this token belongs to (受けた -> 受ける), for meanings.</summary>
+    public string? Lemma { get; init; }
+
+    /// <summary>Hiragana reading of the whole word as it appears in the text.</summary>
+    public string? WordReading { get; init; }
+
+    /// <summary>Tokens with the same group are parts of one word (a word split at its inner kana).</summary>
+    public int Group { get; init; } = -1;
+
     public string Display => Ruby == null ? Surface : $"{Prefix}{Body}[{Ruby}]{Tail}";
 }
 
@@ -176,7 +185,12 @@ public sealed class FuriganaService : IDisposable
                 if (part.Reading == null)
                     AddAnalyzed(t, part.Text, tokens); // context text keeps its normal reading
                 else
-                    tokens.Add(new Token(string.Empty, part.Text, part.Reading, string.Empty));
+                    tokens.Add(new Token(string.Empty, part.Text, part.Reading, string.Empty)
+                    {
+                        Lemma = part.Text,
+                        WordReading = part.Reading,
+                        Group = tokens.Count,
+                    });
             }
 
             segmentStart = match.Index + match.Length;
@@ -216,6 +230,8 @@ public sealed class FuriganaService : IDisposable
     // across the whole word.
     private static void AddTokens(Token token, List<Token> output)
     {
+        token = token with { Group = output.Count };
+
         if (token.Ruby == null || !HasInnerKana(token.Body))
         {
             output.Add(token);
@@ -235,7 +251,12 @@ public sealed class FuriganaService : IDisposable
             var prefix = i == 0 ? token.Prefix : string.Empty;
             var tail = i == parts.Count - 1 ? token.Tail : string.Empty;
             var space = i == 0 && token.SpaceBefore;
-            output.Add(new Token(prefix, text, ruby, tail, space));
+            output.Add(new Token(prefix, text, ruby, tail, space)
+            {
+                Lemma = token.Lemma,
+                WordReading = token.WordReading,
+                Group = token.Group,
+            });
         }
     }
 
@@ -286,11 +307,15 @@ public sealed class FuriganaService : IDisposable
         if (!TextUtil.HasKanji(surface))
             return new Token(string.Empty, surface, null, string.Empty);
 
+        var lemma = node.OriginalForm;
+        if (string.IsNullOrEmpty(lemma) || lemma == "*") lemma = surface;
+
         var reading = node.Reading;
         if (string.IsNullOrEmpty(reading) || reading == "*")
-            return new Token(string.Empty, surface, null, string.Empty);
+            return new Token(string.Empty, surface, null, string.Empty) { Lemma = lemma };
 
-        return Align(surface, TextUtil.ToHiragana(reading));
+        var hiragana = TextUtil.ToHiragana(reading);
+        return Align(surface, hiragana) with { Lemma = lemma, WordReading = hiragana };
     }
 
     // Example: surface "食べる", reading "たべる" -> Body "食", Ruby "た", Tail "べる".

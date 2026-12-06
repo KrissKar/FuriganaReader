@@ -16,6 +16,10 @@
         <Content Include="Overrides.default.txt">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
+        <!-- English meanings from JMdict (EDRDG, CC BY-SA 4.0). -->
+        <Content Include="Data\meanings.tsv.gz">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
     </ItemGroup>
 
     <ItemGroup>

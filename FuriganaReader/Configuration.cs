@@ -32,6 +32,12 @@ public class Configuration : IPluginConfiguration
     /// <summary>Furigana on the name billboards above characters.</summary>
     public bool NameplateFurigana { get; set; } = true;
 
+    /// <summary>Show the English meanings of a word while the mouse is over it.</summary>
+    public bool WordMeanings { get; set; } = true;
+
+    /// <summary>Look of the meaning box: 0 = the game's banner artwork, 1 = a simple dark box.</summary>
+    public int MeaningBoxStyle { get; set; } = 0;
+
 
 
     /// <summary>Debug: log how the game measured each piece of text (see /xllog).</summary>
@@ -63,6 +69,8 @@ public class Configuration : IPluginConfiguration
         InlineMinSize = d.InlineMinSize;
         FuriganaTooltips = d.FuriganaTooltips;
         NameplateFurigana = d.NameplateFurigana;
+        WordMeanings = d.WordMeanings;
+        MeaningBoxStyle = d.MeaningBoxStyle;
         Save();
     }
 
