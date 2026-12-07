@@ -20,12 +20,12 @@
     "DalamudApiLevel": 15,
     "TestingDalamudApiLevel": 15,
     "IconUrl": "https://raw.githubusercontent.com/KrissKar/FuriganaReader/master/FuriganaReader/images/icon.png",
-    "DownloadLinkInstall": "https://github.com/KrissKar/FuriganaReader/releases/latest/download/latest.zip",
-    "DownloadLinkUpdate": "https://github.com/KrissKar/FuriganaReader/releases/latest/download/latest.zip",
-    "DownloadLinkTesting": "https://github.com/KrissKar/FuriganaReader/releases/latest/download/latest.zip",
+    "DownloadLinkInstall": "https://github.com/KrissKar/FuriganaReader/releases/download/v0.9.0/latest.zip",
+    "DownloadLinkUpdate": "https://github.com/KrissKar/FuriganaReader/releases/download/v0.9.0/latest.zip",
+    "DownloadLinkTesting": "https://github.com/KrissKar/FuriganaReader/releases/download/v0.9.0/latest.zip",
     "IsHide": false,
     "IsTestingExclusive": false,
     "AcceptsFeedback": true,
-    "LastUpdate": 1796654519
+    "LastUpdate": 1796658855
   }
 ]

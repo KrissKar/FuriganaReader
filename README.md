@@ -152,7 +152,7 @@ repo.json              The custom plugin repository
 1. Raise `<Version>` in `FuriganaReader/FuriganaReader.csproj`.
 2. Build in **Release**. DalamudPackager creates `FuriganaReader/bin/x64/Release/FuriganaReader/latest.zip`.
 3. Run `python Tools/update_repo.py` to update `repo.json`, and commit.
-4. On GitHub, create a release (tag e.g. `v0.9.0`) and attach that `latest.zip`.
+4. On GitHub, create a release tagged with the version (`0.9.0.0` → `v0.9.0`; the script prints the tag) and attach that `latest.zip` without renaming it.
 
 </details>
 
