@@ -125,6 +125,19 @@ public class ConfigWindow : Window, IDisposable
         if (ImGui.Button("Open kanji list"))
             plugin.ToggleKanjiListUi();
 
+        ImGui.SameLine();
+        ImGui.TextUnformatted("Style:");
+        var style = config.KanjiListStyle;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Plugin window##kanjistyle", style == 0)) style = 0;
+        ImGui.SameLine();
+        if (ImGui.RadioButton("Game window##kanjistyle", style == 1)) style = 1;
+        if (style != config.KanjiListStyle)
+        {
+            config.KanjiListStyle = style;
+            config.Save();
+        }
+
         // Reading overrides.
         ImGui.Spacing();
         ImGui.TextUnformatted("Readings dictionary");

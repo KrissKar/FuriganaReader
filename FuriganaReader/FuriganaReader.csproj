@@ -28,5 +28,7 @@
 
     <ItemGroup>
         <PackageReference Include="LibNMeCab.IpaDicBin" Version="0.10.0" />
+        <!-- Native game windows (Kanji List). AGPL-3.0, like this plugin. -->
+        <PackageReference Include="KamiToolKit" Version="*" />
     </ItemGroup>
 </Project>

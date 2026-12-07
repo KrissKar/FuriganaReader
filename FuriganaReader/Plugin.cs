@@ -1,17 +1,21 @@
 using System;
 using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
 using Dalamud.Game.Command;
 using Dalamud.IoC;
 using Dalamud.Plugin;
 using Dalamud.Interface.Windowing;
 using Dalamud.Plugin.Services;
 using FuriganaReader.Core;
+using FuriganaReader.Native;
+using KamiToolKit;
 using FuriganaReader.Overlay;
 using FuriganaReader.Windows;
 
 namespace FuriganaReader;
 
-public sealed class Plugin : IDalamudPlugin
+public sealed class Plugin : IAsyncDalamudPlugin
 {
     [PluginService] internal static IDalamudPluginInterface PluginInterface { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
@@ -40,7 +44,15 @@ public sealed class Plugin : IDalamudPlugin
     private ConfigWindow ConfigWindow { get; init; }
     private DebugWindow DebugWindow { get; init; }
     private DictionaryWindow DictionaryWindow { get; init; }
+
+    /// <summary>The Kanji List, a native game window (KamiToolKit). Created once KamiToolKit is ready.</summary>
+    private KanjiListAddon? KanjiList { get; set; }
+
+    /// <summary>The Kanji List as a plugin (ImGui) window, the other style.</summary>
     private KanjiListWindow KanjiListWindow { get; init; }
+
+    /// <summary>Renders the big kanji of the Kanji List into textures.</summary>
+    public BigKanjiTextures BigKanji { get; } = new();
 
     /// <summary>The kanji the user has learned (see the Kanji List window).</summary>
     public static KnownKanji Known { get; private set; } = null!;
@@ -84,6 +96,7 @@ public sealed class Plugin : IDalamudPlugin
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
         PluginInterface.UiBuilder.Draw += Hover.Draw;
         PluginInterface.UiBuilder.Draw += Overlay.Draw;
+        PluginInterface.UiBuilder.Draw += BigKanji.Draw;
 
         // Both buttons in the plugin installer open the settings window.
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
@@ -92,11 +105,33 @@ public sealed class Plugin : IDalamudPlugin
         Log.Information($"===Loaded {PluginInterface.Manifest.Name}===");
     }
 
-    public void Dispose()
+    // KamiToolKit (native windows) needs an async start and stop.
+    public async Task LoadAsync(CancellationToken cancellationToken)
+    {
+        await KamiToolKitLibrary.InitializeAsync(PluginInterface, "Furigana Reader");
+
+        KanjiList = new KanjiListAddon(this)
+        {
+            InternalName = KanjiListAddon.AddonName,
+            Title = "KANJI LIST",
+        };
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (KanjiList != null)
+            await KanjiList.DisposeAsync();
+        await KamiToolKitLibrary.DisposeAsync();
+
+        Dispose();
+    }
+
+    private void Dispose()
     {
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
         PluginInterface.UiBuilder.Draw -= Hover.Draw;
         PluginInterface.UiBuilder.Draw -= Overlay.Draw;
+        PluginInterface.UiBuilder.Draw -= BigKanji.Draw;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleConfigUi;
 
@@ -105,6 +140,7 @@ public sealed class Plugin : IDalamudPlugin
         ConfigWindow.Dispose();
         DebugWindow.Dispose();
         DictionaryWindow.Dispose();
+        BigKanji.Dispose();
         KanjiListWindow.Dispose();
 
         Capture.Dispose();
@@ -167,5 +203,19 @@ public sealed class Plugin : IDalamudPlugin
     public void ToggleDebugUi() => DebugWindow.Toggle();
     public void ToggleDictionaryUi() => DictionaryWindow.Toggle();
     public void ToggleShippedDictionaryUi() => ShippedDictionaryWindow.Toggle();
-    public void ToggleKanjiListUi() => KanjiListWindow.Toggle();
+    // Opens the Kanji List in the chosen style, closing the other one. Native windows must be opened
+    // and closed on the game's main thread.
+    public void ToggleKanjiListUi()
+    {
+        if (Configuration.KanjiListStyle == 1)
+        {
+            KanjiListWindow.IsOpen = false;
+            Framework.RunOnFrameworkThread(() => KanjiList?.Toggle());
+        }
+        else
+        {
+            Framework.RunOnFrameworkThread(() => { if (KanjiList?.IsOpen == true) KanjiList.Close(); });
+            KanjiListWindow.Toggle();
+        }
+    }
 }

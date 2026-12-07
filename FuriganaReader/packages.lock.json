@@ -14,6 +14,12 @@
         "resolved": "1.2.39",
         "contentHash": "fcFN01tDTIQqDuTwr1jUQK/geofiwjG5DycJQOnC72i1SsLAk1ELe+apBOuZ11UMQG8YKFZG1FgvjZPbqHyatg=="
       },
+      "KamiToolKit": {
+        "type": "Direct",
+        "requested": "[*, )",
+        "resolved": "3.0.37",
+        "contentHash": "RwlAxrW2QWG1f/T+82/DCquKJmuL+qquzoQESKOJ9GwlGjCeZL1Y51TfY9RYagzokGKU1kamQPbrq4pIXpAfiA=="
+      },
       "LibNMeCab.IpaDicBin": {
         "type": "Direct",
         "requested": "[0.10.0, )",

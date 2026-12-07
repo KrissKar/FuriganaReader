@@ -330,6 +330,9 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
 
         var text = info.Clean;
         if (text.Length > MaxTextLength) return;
+
+        // In the native Kanji List only the example sentences get furigana (not tiles or titles).
+        if (currentAddon == Native.KanjiListAddon.AddonName && !Native.KanjiListAddon.FuriganaNodes.Contains((nint)tn)) return;
         if (!NodeGeometry.IsEffectivelyVisible(node)) return;
 
         // Readings are worked out on a background thread. Until they are ready, draw nothing.

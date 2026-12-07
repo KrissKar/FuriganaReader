@@ -41,6 +41,12 @@ public class Configuration : IPluginConfiguration
     /// <summary>Kanji marked as learned in the Kanji List window. Words made only of these get no furigana.</summary>
     public string LearnedKanji { get; set; } = string.Empty;
 
+    /// <summary>Which Kanji List to open: 0 = plugin window (sharp text, free layout), 1 = game window (native look, game scale menu).</summary>
+    public int KanjiListStyle { get; set; } = 0;
+
+    /// <summary>Set once the game-window Kanji List has been reset to 100% after its size changed.</summary>
+    public bool KanjiListScaleReset { get; set; } = false;
+
     /// <summary>Size of the Kanji List window: everything in it is drawn this many times larger.</summary>
     public float KanjiWindowZoom { get; set; } = 1f;
 
