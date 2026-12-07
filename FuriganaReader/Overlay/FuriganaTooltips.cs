@@ -202,7 +202,10 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             var addon = (AtkUnitBase*)args.Addon.Address;
             if (addon == null || !states.TryGetValue((nint)addon, out var state)) return;
 
-            Undo(state);
+            // Just before the game rebuilds the window nothing has been reset yet, so every change is
+            // taken back by exactly the amount it added, even where another plugin has changed the
+            // value in between (PriceInsight shrinks the tooltip by its own text at this point).
+            Undo(state, force: true);
             state.Signature = 0;
             RestorePosition(addon, state);
         }
@@ -380,18 +383,23 @@ public sealed unsafe class FuriganaTooltips : IDisposable
     }
 
     // Takes back every change that is still in place. A value the game has already reset is left alone.
-    private void Undo(State state)
+    // With force, every change is taken back by the amount it added, whatever the value is now (only
+    // safe before the game rebuilds the window). Without it, values the game has already reset are kept.
+    private void Undo(State state, bool force = false)
     {
         foreach (var (ptr, (after, delta)) in state.MovedY)
         {
             var n = (AtkResNode*)ptr;
-            if (Math.Abs(n->GetYFloat() - after) < 0.5f) n->SetYFloat(after - delta);
+            var y = n->GetYFloat();
+            if (Math.Abs(y - after) < 0.5f) n->SetYFloat(after - delta);
+            else if (force) n->SetYFloat(y - delta);
         }
 
         foreach (var (ptr, (after, delta)) in state.Grown)
         {
             var n = (AtkResNode*)ptr;
-            if (n->Height == after) n->SetHeight((ushort)Math.Clamp(after - delta, 0f, ushort.MaxValue));
+            if (n->Height == after || force)
+                n->SetHeight((ushort)Math.Clamp(n->Height - delta, 0f, ushort.MaxValue));
         }
 
         foreach (var (ptr, (orig, set)) in state.Spacing)
