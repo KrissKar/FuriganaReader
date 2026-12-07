@@ -69,7 +69,13 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         public float RootX;
     }
 
-    private static readonly string[] WindowNames = { "ActionDetail", "ItemDetail" };
+    private static readonly string[] WindowNames = { "ActionDetail", "ItemDetail", "_ToDoList" };
+
+    // Windows that only get room between the lines of text that wraps onto more than one line:
+    // nothing is added above single lines, readings keep their normal size, and the window is not
+    // moved (the quest tracker sits where the HUD layout puts it). Their entries are components, so
+    // texts inside components are included.
+    private static readonly HashSet<string> LinesOnly = new(StringComparer.Ordinal) { "_ToDoList" };
 
     private readonly Configuration config;
     private readonly Dictionary<nint, State> states = new();
@@ -225,7 +231,7 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             if (root == null) return;
 
             var found = new List<(nint Ptr, int Hash)>();
-            if (enabled) Find(addon, found);
+            if (enabled) Find(addon, found, LinesOnly.Contains(name));
 
             var h = new HashCode();
             h.Add(config.InlineMinSize);
@@ -237,7 +243,8 @@ public sealed unsafe class FuriganaTooltips : IDisposable
 
             var signature = h.ToHashCode();
 
-            if (enabled && state != null && state.Active && state.Signature == signature && Intact(state))
+            // Nothing changed since the last build: keep it (also when that build found nothing to do).
+            if (enabled && state != null && state.Signature == signature && (!state.Active || Intact(state)))
             {
                 KeepOnScreen(addon, root, state); // the game moves the tooltip each time something new is hovered
                 return;
@@ -264,14 +271,37 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         }
     }
 
-    // Visible text with kanji, anywhere in the window.
-    private static void Find(AtkUnitBase* addon, List<(nint, int)> list)
+    // All nodes of the window; with insideComponents also the nodes inside its components.
+    private static List<nint> AllNodes(AtkUnitBase* addon, bool insideComponents)
     {
-        var manager = &addon->UldManager;
+        var result = new List<nint>();
+        Gather(&addon->UldManager, insideComponents, result, 0);
+        return result;
+    }
+
+    private static void Gather(AtkUldManager* manager, bool insideComponents, List<nint> result, int depth)
+    {
         for (var i = 0; i < manager->NodeListCount; i++)
         {
             var n = manager->NodeList[i];
-            if (n == null || n->Type != NodeType.Text) continue;
+            if (n == null) continue;
+            result.Add((nint)n);
+
+            if (insideComponents && (int)n->Type >= 1000 && depth < 6)
+            {
+                var component = ((AtkComponentNode*)n)->Component;
+                if (component != null) Gather(&component->UldManager, true, result, depth + 1);
+            }
+        }
+    }
+
+    // Visible text with kanji, anywhere in the window.
+    private static void Find(AtkUnitBase* addon, List<(nint, int)> list, bool insideComponents)
+    {
+        foreach (var ptr in AllNodes(addon, insideComponents))
+        {
+            var n = (AtkResNode*)ptr;
+            if (n->Type != NodeType.Text) continue;
             if (!NodeGeometry.IsEffectivelyVisible(n)) continue;
 
             var text = ((AtkTextNode*)n)->NodeText.ToString();
@@ -283,27 +313,30 @@ public sealed unsafe class FuriganaTooltips : IDisposable
     }
 
     // Every node of the window with its position measured from the root (parent chain of local positions).
-    private static void Collect(AtkUnitBase* addon, AtkResNode* root, List<Entry> list)
+    private static void Collect(AtkUnitBase* addon, AtkResNode* root, List<Entry> list, bool insideComponents)
     {
-        var manager = &addon->UldManager;
-        for (var i = 0; i < manager->NodeListCount; i++)
+        foreach (var ptr in AllNodes(addon, insideComponents))
         {
-            var n = manager->NodeList[i];
-            if (n == null || n == root) continue;
-
-            var rootY = 0f;
-            var rootX = 0f;
-            var ok = false;
-            for (var p = n; p != null; p = p->ParentNode)
-            {
-                if (p == root) { ok = true; break; }
-                rootY += p->GetYFloat();
-                rootX += p->GetXFloat();
-            }
-
-            if (!ok) continue;
+            var n = (AtkResNode*)ptr;
+            if (n == root) continue;
+            if (!TryRootPosition(n, root, out var rootX, out var rootY)) continue;
             list.Add(new Entry { Node = n, Parent = n->ParentNode, RootY = rootY, RootX = rootX });
         }
+    }
+
+    // Position of a node measured from the window root (false when it does not hang under the root).
+    private static bool TryRootPosition(AtkResNode* n, AtkResNode* root, out float rootX, out float rootY)
+    {
+        rootX = 0f;
+        rootY = 0f;
+        for (var p = n; p != null; p = p->ParentNode)
+        {
+            if (p == root) return true;
+            rootY += p->GetYFloat();
+            rootX += p->GetXFloat();
+        }
+
+        return false;
     }
 
     // True while everything is still the way this code left it.
@@ -359,7 +392,8 @@ public sealed unsafe class FuriganaTooltips : IDisposable
     {
         // The layout as the game made it (everything was undone just before).
         var entries = new List<Entry>();
-        Collect(addon, root, entries);
+        var linesOnly = LinesOnly.Contains(state.Name);
+        Collect(addon, root, entries, linesOnly);
 
         var rootYOf = new Dictionary<nint, float>();
         var rootXOf = new Dictionary<nint, float>();
@@ -425,10 +459,13 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             var scale = NodeGeometry.Scale(node);
             var sy = Math.Max(0.5f, scale.Y);
             var emPx = tn->FontSize * scale.X;
-            var ruby = RubyPx(emPx);
+
+            // Lines-only windows keep the normal reading size and placement (see FuriganaOverlay).
+            var ruby = linesOnly ? Math.Max(config.InlineMinSize, emPx * 0.62f) : RubyPx(emPx);
+            var lift = linesOnly ? 1.05f * ruby + 1f : RubyLift * ruby + RubyLiftPx;
 
             // One line needs the text itself plus the reading above it.
-            var need = (int)Math.Ceiling((emPx + RubyLift * ruby + RubyLiftPx + LineGap) / sy);
+            var need = (int)Math.Ceiling((emPx + lift + LineGap) / sy);
             var set = (byte)Math.Clamp(Math.Max((int)orig, need), 0, 255);
 
             tn->LineSpacing = set;
@@ -440,6 +477,7 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             {
                 tn->LineSpacing = orig; // single line: spacing does not matter
                 set = orig;
+                if (linesOnly) continue; // nothing to do for a single line here
             }
 
             var baseH = (float)node->Height;
@@ -451,7 +489,7 @@ public sealed unsafe class FuriganaTooltips : IDisposable
                 RootY = rootY,
                 BaseH = baseH,
                 TextH = Math.Max(1f, h0),
-                Pad = PadFor(content, rootY, h0, TextExtent(rootXOf[ptr], node->Width, w0, tn->AlignmentFontType), (RubyLift * ruby + RubyLiftPx - 2f + LineGap) / sy),
+                Pad = linesOnly ? 0f : PadFor(content, rootY, h0, TextExtent(rootXOf[ptr], node->Width, w0, tn->AlignmentFontType), (lift - 2f + LineGap) / sy),
                 Growth = growth,
                 NewH = newH,
                 Orig = orig,
@@ -498,7 +536,14 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         var shifts = new List<(Entry E, float Local)>();
         foreach (var e in entries)
         {
-            var parentShift = e.Parent != root && rootYOfNode.TryGetValue((nint)e.Parent, out var pry) ? Shift(pry) : 0f;
+            // How far the parent already moved (a parent that is not in the list is measured directly).
+            var parentShift = 0f;
+            if (e.Parent != null && e.Parent != root)
+            {
+                if (rootYOfNode.TryGetValue((nint)e.Parent, out var pry)) parentShift = Shift(pry);
+                else if (TryRootPosition(e.Parent, root, out _, out var py)) parentShift = Shift(py);
+            }
+
             shifts.Add((e, Shift(e.RootY) - parentShift));
         }
 
@@ -526,8 +571,12 @@ public sealed unsafe class FuriganaTooltips : IDisposable
 
             node->IsDirty = true;
             node->DrawFlags |= 0x1;
-            state.Managed.Add(t.Ptr);
-            managed.Add(t.Ptr);
+            if (!linesOnly)
+            {
+                // Tooltip texts get the larger tooltip readings.
+                state.Managed.Add(t.Ptr);
+                managed.Add(t.Ptr);
+            }
         }
 
         // The window and its background grow by everything that was added.
@@ -621,6 +670,9 @@ public sealed unsafe class FuriganaTooltips : IDisposable
     // remembered wrongly by the game or the HUD layout, and a smaller tooltip lands where it should.
     private static void KeepOnScreen(AtkUnitBase* addon, AtkResNode* root, State state)
     {
+        // Lines-only windows (the quest tracker) stay where the HUD layout puts them.
+        if (LinesOnly.Contains(state.Name)) return;
+
         var device = Device.Instance();
         if (device == null || device->Height == 0) return;
 
