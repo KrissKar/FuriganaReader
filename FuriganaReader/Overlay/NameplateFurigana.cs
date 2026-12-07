@@ -258,15 +258,17 @@ public sealed unsafe class NameplateFurigana : IDisposable
 
         var list = new List<Placement>();
         var pos = 0;
-        foreach (var t in tokens)
+        var hidden = Plugin.Known.HiddenTokens(tokens);
+        for (var k = 0; k < tokens.Length; k++)
         {
+            var t = tokens[k];
             var surface = t.Surface;
             if (surface.Length == 0) continue;
 
             var at = text.IndexOf(surface, pos, StringComparison.Ordinal);
             if (at < 0) continue;
             pos = at + surface.Length;
-            if (t.Ruby == null || list.Count >= MaxReadings) continue;
+            if (t.Ruby == null || list.Count >= MaxReadings || (hidden?[k] ?? false)) continue;
 
             var start = at + t.Prefix.Length;
             var length = t.Body.Length;
@@ -505,6 +507,7 @@ public sealed unsafe class NameplateFurigana : IDisposable
         h.Add(name->FontSize);
         h.Add(((AtkResNode*)name)->Width);
         h.Add(name->AlignmentFontType);
+        h.Add(Plugin.Known.Version); // learning a kanji can hide readings
         return h.ToHashCode();
     }
 

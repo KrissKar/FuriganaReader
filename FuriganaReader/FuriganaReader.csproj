@@ -20,6 +20,10 @@
         <Content Include="Data\meanings.tsv.gz">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
+        <!-- JLPT kanji: KANJIDIC2 (EDRDG, CC BY-SA 4.0), JLPT lists by Jonathan Waller, Tatoeba sentences (CC BY 2.0 FR). -->
+        <Content Include="Data\kanji.tsv.gz">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
     </ItemGroup>
 
     <ItemGroup>

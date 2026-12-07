@@ -38,6 +38,12 @@ public class Configuration : IPluginConfiguration
     /// <summary>Look of the meaning box: 0 = the game's banner artwork, 1 = a simple dark box.</summary>
     public int MeaningBoxStyle { get; set; } = 0;
 
+    /// <summary>Kanji marked as learned in the Kanji List window. Words made only of these get no furigana.</summary>
+    public string LearnedKanji { get; set; } = string.Empty;
+
+    /// <summary>Size of the Kanji List window: everything in it is drawn this many times larger.</summary>
+    public float KanjiWindowZoom { get; set; } = 1f;
+
 
 
     /// <summary>Debug: log how the game measured each piece of text (see /xllog).</summary>

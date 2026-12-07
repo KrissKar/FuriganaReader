@@ -24,7 +24,8 @@ namespace FuriganaReader.Overlay;
 /// </summary>
 public sealed unsafe partial class FuriganaOverlay : IDisposable
 {
-    private readonly record struct RubySpan(int Start, int Length, string Ruby);
+    // Hidden: every kanji of the word is learned (Kanji List window), so no reading is drawn for it.
+    private readonly record struct RubySpan(int Start, int Length, string Ruby, bool Hidden = false);
 
     private readonly record struct RubyItem(
         string Reading, float CenterX, float Y, float Px, uint Color, uint Edge, int Group,
@@ -87,6 +88,7 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
     private readonly Dictionary<string, TextInfo> textCache = new();
     private readonly Dictionary<LayoutKey, TextLayout> layouts = new();
     private readonly ConditionalWeakTable<Token[], RubySpan[]> spanCache = new();
+    private int knownVersion = -1;
 
     private byte[] utf8 = new byte[1024];
     private string currentAddon = string.Empty;
@@ -339,6 +341,13 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
 
         if (tokens.Length == 0) return;
 
+        // Learning or unlearning a kanji changes which readings are hidden.
+        if (knownVersion != Plugin.Known.Version)
+        {
+            spanCache.Clear();
+            knownVersion = Plugin.Known.Version;
+        }
+
         if (!spanCache.TryGetValue(tokens, out var spans))
         {
             spans = BuildSpans(tokens, text);
@@ -482,6 +491,8 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
         var n = text.Length;
         foreach (var span in spans)
         {
+            if (span.Hidden) continue;
+
             var s0 = span.Start;
             var e0 = Math.Min(span.Start + span.Length, n);
             if (s0 >= e0) continue;
@@ -566,9 +577,11 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
     {
         var list = new List<RubySpan>();
         var pos = 0;
+        var hidden = Plugin.Known.HiddenTokens(tokens);
 
-        foreach (var t in tokens)
+        for (var k = 0; k < tokens.Length; k++)
         {
+            var t = tokens[k];
             var surface = t.Surface;
             if (surface.Length == 0) continue;
 
@@ -578,7 +591,7 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
             pos = start + surface.Length;
             if (t.Ruby == null) continue;
 
-            list.Add(new RubySpan(start + t.Prefix.Length, t.Body.Length, t.Ruby));
+            list.Add(new RubySpan(start + t.Prefix.Length, t.Body.Length, t.Ruby, hidden?[k] ?? false));
         }
 
         return list.ToArray();

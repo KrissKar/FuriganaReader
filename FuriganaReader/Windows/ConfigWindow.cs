@@ -114,6 +114,17 @@ public class ConfigWindow : Window, IDisposable
             () => config.InlineMinSize, v => config.InlineMinSize = v,
             6f, 24f, defaults.InlineMinSize);
 
+        // Kanji the user already knows.
+        ImGui.Spacing();
+        ImGui.TextUnformatted("Known kanji");
+        ImGui.Separator();
+
+        ImGui.TextWrapped("Mark the kanji you know. Words made only of learned kanji lose their furigana.");
+        ImGui.TextUnformatted($"Learned: {Plugin.Known.Count} kanji");
+
+        if (ImGui.Button("Open kanji list"))
+            plugin.ToggleKanjiListUi();
+
         // Reading overrides.
         ImGui.Spacing();
         ImGui.TextUnformatted("Readings dictionary");

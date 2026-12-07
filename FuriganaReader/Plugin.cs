@@ -40,12 +40,21 @@ public sealed class Plugin : IDalamudPlugin
     private ConfigWindow ConfigWindow { get; init; }
     private DebugWindow DebugWindow { get; init; }
     private DictionaryWindow DictionaryWindow { get; init; }
+    private KanjiListWindow KanjiListWindow { get; init; }
+
+    /// <summary>The kanji the user has learned (see the Kanji List window).</summary>
+    public static KnownKanji Known { get; private set; } = null!;
+
+    /// <summary>The JLPT kanji lists, loaded the first time the Kanji List window opens.</summary>
+    public KanjiData Kanji { get; } = new();
     private ShippedDictionaryWindow ShippedDictionaryWindow { get; init; }
 
     public Plugin()
     {
         MigrateFromSamplePlugin();
         Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+
+        Known = new KnownKanji(Configuration);
 
         // Loads the override files and starts loading the dictionary in the background.
         Furigana = new FuriganaService();
@@ -59,11 +68,13 @@ public sealed class Plugin : IDalamudPlugin
         DebugWindow = new DebugWindow(this);
         DictionaryWindow = new DictionaryWindow(this);
         ShippedDictionaryWindow = new ShippedDictionaryWindow(this);
+        KanjiListWindow = new KanjiListWindow(this);
 
         WindowSystem.AddWindow(ConfigWindow);
         WindowSystem.AddWindow(DebugWindow);
         WindowSystem.AddWindow(DictionaryWindow);
         WindowSystem.AddWindow(ShippedDictionaryWindow);
+        WindowSystem.AddWindow(KanjiListWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
@@ -94,6 +105,7 @@ public sealed class Plugin : IDalamudPlugin
         ConfigWindow.Dispose();
         DebugWindow.Dispose();
         DictionaryWindow.Dispose();
+        KanjiListWindow.Dispose();
 
         Capture.Dispose();
         Nameplates.Dispose();
@@ -155,4 +167,5 @@ public sealed class Plugin : IDalamudPlugin
     public void ToggleDebugUi() => DebugWindow.Toggle();
     public void ToggleDictionaryUi() => DictionaryWindow.Toggle();
     public void ToggleShippedDictionaryUi() => ShippedDictionaryWindow.Toggle();
+    public void ToggleKanjiListUi() => KanjiListWindow.Toggle();
 }

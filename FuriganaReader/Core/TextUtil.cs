@@ -62,6 +62,13 @@ internal static class TextUtil
     public static char ToHiragana(char c) =>
         c >= 'ァ' && c <= 'ヶ' ? (char)(c - 0x60) : c;
 
+    public static string ToKatakana(string s)
+    {
+        var sb = new StringBuilder(s.Length);
+        foreach (var c in s) sb.Append(c >= 'ぁ' && c <= 'ゖ' ? (char)(c + 0x60) : c);
+        return sb.ToString();
+    }
+
     public static string ToHiragana(string s)
     {
         var sb = new StringBuilder(s.Length);
