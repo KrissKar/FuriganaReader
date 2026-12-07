@@ -57,14 +57,25 @@ public class KanjiListWindow : Window, IDisposable
     private readonly Plugin plugin;
 
     private IFontHandle? uiFont;
-    private IFontHandle? bigFont;      // shown; built for bigFontChar
-    private IFontHandle? pendingBig;   // being built for the newly selected kanji
-    private char bigFontChar;
-    private char pendingChar;
+    // Fonts for the big kanji, one character each, most recently used last. A font takes a few
+    // frames to build, so one is started as soon as the mouse is over a tile; by the click it is
+    // usually ready.
+    private const int BigFontCacheSize = 16;
+    private readonly Dictionary<char, IFontHandle> bigFonts = new();
+
+    // Adding a font to an atlas rebuilds everything in it, and the fonts in it can drop out for a
+    // frame while that happens. So the window's text font has an atlas of its own, and each big
+    // kanji too: building a new big kanji never touches the rest of the window.
+    private readonly IFontAtlas uiAtlas;
+    private readonly Dictionary<char, IFontAtlas> bigAtlases = new();
+    private readonly List<char> bigFontOrder = new();
 
     private int level = 5;
     private string search = string.Empty;
     private KanjiInfo? selected;
+    private KanjiInfo? nextSelected;
+    private bool selectionChanged;
+    private char shownKanji;
     private Vector2 lastBase;
     private bool zoomDirty;
     private float unit = 1f;         // pixels per layout unit (zoom times the global scale)
@@ -79,19 +90,41 @@ public class KanjiListWindow : Window, IDisposable
         var zoom = plugin.Configuration.KanjiWindowZoom;
         Size = new Vector2(LeftWidth, BaseHeight) * zoom;
         SizeCondition = ImGuiCond.Appearing;
+
+        uiAtlas = Plugin.PluginInterface.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, true, "FuriganaKanjiList");
     }
 
     public void Dispose()
     {
         uiFont?.Dispose();
-        bigFont?.Dispose();
-        pendingBig?.Dispose();
+        foreach (var handle in bigFonts.Values) handle.Dispose();
+        foreach (var atlas in bigAtlases.Values) atlas.Dispose();
+        bigFonts.Clear();
+        bigAtlases.Clear();
+        uiAtlas.Dispose();
     }
 
     public override void OnOpen()
     {
         plugin.Kanji.EnsureLoading();
         lastBase = Vector2.Zero;
+    }
+
+    // Opening or closing the panel changes the window's width. The new size is handed to ImGui
+    // before the window begins, so the frame that shows the panel already has room for it.
+    public override void PreDraw()
+    {
+        var resize = false;
+        if (selectionChanged)
+        {
+            resize = (selected == null) != (nextSelected == null);
+            selected = nextSelected;
+            selectionChanged = false;
+        }
+
+        var zoom = FixedSize ? 1f : plugin.Configuration.KanjiWindowZoom;
+        Size = new Vector2(selected != null ? LeftWidth + RightWidth : LeftWidth, BaseHeight) * zoom;
+        SizeCondition = resize || FixedSize ? ImGuiCond.Always : ImGuiCond.Appearing;
     }
 
     public override void Draw()
@@ -120,8 +153,8 @@ public class KanjiListWindow : Window, IDisposable
             return;
         }
 
-        uiFont ??= NotoFont(UiFontPx, data.GlyphRanges);
-        UpdateBigFont();
+        uiFont ??= NotoFont(uiAtlas, UiFontPx, data.GlyphRanges);
+        if (selected != null) RequestBigFont(selected.Kanji);
 
         using var font = uiFont.Available ? uiFont.Push() : null;
         TextSize(BodyPx);
@@ -165,8 +198,8 @@ public class KanjiListWindow : Window, IDisposable
 
     // Noto Sans CJK, which Dalamud ships, rasterized at the given size for only the given characters.
     // (Not "the default font": a user can set that to the game's bitmap font, which blurs when enlarged.)
-    private static IFontHandle NotoFont(float sizePx, ushort[] ranges) =>
-        Plugin.PluginInterface.UiBuilder.FontAtlas.NewDelegateFontHandle(e =>
+    private static IFontHandle NotoFont(IFontAtlas atlas, float sizePx, ushort[] ranges) =>
+        atlas.NewDelegateFontHandle(e =>
             e.OnPreBuild(tk => tk.AddDalamudAssetFont(
                 DalamudAsset.NotoSansCjkMedium,
                 new SafeFontConfig { SizePx = sizePx, GlyphRanges = ranges })));
@@ -181,34 +214,34 @@ public class KanjiListWindow : Window, IDisposable
         ImGui.SetWindowFontScale(px * unit / Math.Max(0.01f, current));
     }
 
-    // The big kanji is rasterized for just that character, so it is sharp at any size. The old font
-    // stays on screen until the new one is ready.
-    private void UpdateBigFont()
+    // The big kanji is rasterized for just that character, so it is sharp at any size.
+    private void RequestBigFont(char kanji)
     {
-        var want = selected?.Kanji ?? '\0';
-        if (want == '\0' || want == bigFontChar) return;
-
-        if (pendingBig != null && pendingChar != want)
+        if (bigFonts.ContainsKey(kanji))
         {
-            pendingBig.Dispose();
-            pendingBig = null;
+            bigFontOrder.Remove(kanji);
+            bigFontOrder.Add(kanji);
+            return;
         }
 
-        if (pendingBig == null)
-        {
-            pendingChar = want;
-            var ranges = new ushort[] { want, want, 0 };
-            pendingBig = NotoFont(BigFontPx, ranges);
-        }
+        var atlas = Plugin.PluginInterface.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, true, $"FuriganaKanji{(int)kanji:X}");
+        bigAtlases[kanji] = atlas;
+        bigFonts[kanji] = NotoFont(atlas, BigFontPx, new ushort[] { kanji, kanji, 0 });
+        bigFontOrder.Add(kanji);
 
-        if (pendingBig.Available)
+        // Drop the oldest, but never the one on screen.
+        while (bigFontOrder.Count > BigFontCacheSize)
         {
-            bigFont?.Dispose();
-            bigFont = pendingBig;
-            bigFontChar = pendingChar;
-            pendingBig = null;
+            var oldest = bigFontOrder[0];
+            if (oldest == selected?.Kanji) break;
+            bigFontOrder.RemoveAt(0);
+            bigFonts[oldest].Dispose();
+            bigAtlases[oldest].Dispose();
+            bigFonts.Remove(oldest);
+            bigAtlases.Remove(oldest);
         }
     }
+
 
     // The window grows and shrinks as a whole. A drag on its edge changes the zoom, and the other
     // side follows; opening or closing the panel changes the width at the same zoom.
@@ -336,9 +369,15 @@ public class KanjiListWindow : Window, IDisposable
 
             var pos = ImGui.GetCursorScreenPos();
             if (ImGui.InvisibleButton($"##tile{info.Kanji}", new Vector2(tile, tile)))
-                selected = selected == info ? null : info; // clicking the open kanji again closes the panel
+            {
+                // Clicking the open kanji again closes the panel. Applied before the next frame, so the
+                // window is resized before anything is laid out for the new width.
+                nextSelected = selected == info ? null : info;
+                selectionChanged = true;
+            }
 
             var hovered = ImGui.IsItemHovered();
+            if (hovered) RequestBigFont(info.Kanji); // start building its big font before the click
             var learned = Plugin.Known.IsLearned(info.Kanji);
             var fill = learned
                 ? (hovered ? LearnedHover : LearnedFill)
@@ -398,13 +437,17 @@ public class KanjiListWindow : Window, IDisposable
         // one made for it is ready.
         var bigPx = BigKanjiPx * unit;
         var kanji = info.Kanji.ToString();
-        var handle = bigFontChar == info.Kanji ? bigFont : uiFont;
+        // Until its font is ready (a frame or two) the kanji is left out rather than drawn blurry.
+        var handle = bigFonts.TryGetValue(info.Kanji, out var big) && big.Available ? big : null;
         var bigSize = Measure(handle, bigPx, kanji);
         // The font's line is much taller than the glyph (room for accents above and descenders
         // below). The kanji is placed by where its ink actually is, so the text under it sits close.
+        // The box is the same for every kanji (measured on 国 with the regular font), so the text
+        // below never moves when switching kanji or while a big font is still being built.
         var top = ImGui.GetCursorScreenPos().Y;
-        var (inkTop, inkBottom) = InkRows(handle, bigPx, info.Kanji);
-        DrawText(handle, bigPx, new Vector2(origin.X + (width - bigSize.X) / 2f, top - inkTop), textColor, kanji);
+        var (inkTop, inkBottom) = InkRows(uiFont, bigPx, '国');
+        if (handle != null) // its space is kept either way (measured with the same font at its small size)
+            DrawText(handle, bigPx, new Vector2(origin.X + (width - bigSize.X) / 2f, top - inkTop), textColor, kanji);
         ImGui.Dummy(new Vector2(1f, inkBottom - inkTop + 6f * unit));
 
         var state = learned ? "Learned" : "Not yet learned";
@@ -415,10 +458,18 @@ public class KanjiListWindow : Window, IDisposable
         // Everything below scrolls if it does not fit; the button stays at the bottom.
         var buttonHeight = 34f * unit;
         var buttonArea = buttonHeight + 16f * unit;
-        using (var body = ImRaii.Child("KanjiDetailBody", new Vector2(0f, -buttonArea), false))
+        // No scroll bar (the mouse wheel still scrolls): one that comes and goes with the length of
+        // the content would change the width and make the text reflow between kanji.
+        using (var body = ImRaii.Child("KanjiDetailBody", new Vector2(0f, -buttonArea), false, ImGuiWindowFlags.NoScrollbar))
         {
             if (body.Success)
             {
+                if (shownKanji != info.Kanji)
+                {
+                    ImGui.SetScrollY(0f); // a new kanji starts at the top
+                    shownKanji = info.Kanji;
+                }
+
                 TextSize(BodyPx);
                 DrawReadings(info);
                 DrawMeanings(info);
