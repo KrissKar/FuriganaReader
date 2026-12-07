@@ -1,9 +1,62 @@
-# Reading corrections shipped with the plugin. This file is replaced when the plugin updates,
-# so put your own corrections in the "Edit my overrides" file from the settings window instead.
+# Readings and meanings shipped with the plugin. This file is replaced when the plugin updates,
+# so put your own entries in My Dictionary (settings window) instead.
 #
-# Format: put the reading in [brackets] right after the kanji it belongs to.
-# The whole line (without brackets) is the text to match, so add surrounding words
-# to make an entry apply only in that context.
+# Each line can fix a reading, add a meaning, or both:
+#   word[reading]              the reading in [brackets] right after the kanji it belongs to
+#   word = meaning             a meaning shown when the word is hovered (separate several with |)
+#   word[reading] = meaning    both
+# The whole word (without brackets) is the text to match, so surrounding words make an entry
+# apply only in that context.
+#
+# Readings are only fixed where the dictionary reads a word wrongly, and meanings are only added
+# where the normal dictionary has none or gives a misleading one in FFXIV.
 
+# General reading fixes
 八分儀[はちぶんぎ]
 猛[たけ]き
+鏡像[きょうぞう]
+
+# Classes, jobs, crafters and gatherers
+剣術士 = Gladiator (FFXIV class); swordsman
+格闘士 = Pugilist (FFXIV class); martial artist
+斧術士[ふじゅつし] = Marauder (FFXIV class); axe fighter
+槍術士 = Lancer (FFXIV class); spear fighter
+弓術士 = Archer (FFXIV class)
+幻術士 = Conjurer (FFXIV class)
+呪術士 = Thaumaturge (FFXIV class)
+巴術士[はじゅつし] = Arcanist (FFXIV class)
+双剣士 = Rogue (FFXIV class); dual-blade fighter
+暗黒騎士 = Dark Knight (FFXIV job)
+白魔道士[しろまどうし] = White Mage (FFXIV job)
+黒魔道士 = Black Mage (FFXIV job)
+赤魔道士 = Red Mage (FFXIV job)
+青魔道士 = Blue Mage (FFXIV job)
+召喚士 = Summoner (FFXIV job)
+機工士 = Machinist (FFXIV job)
+鍛冶師[かじし] = Blacksmith (FFXIV crafter); blacksmith
+園芸師 = Botanist (FFXIV gatherer); gardener
+
+# World and story
+蛮神[ばんしん] = primal (a god-like being summoned by a beast tribe's prayers)
+飛空艇[ひくうてい] = airship
+複製体 = replica; clone
+不滅隊 = the Immortal Flames (Ul'dah's Grand Company)
+黒渦団[こっかだん] = the Maelstrom (Limsa Lominsa's Grand Company)
+双蛇党[そうじゃとう] = the Order of the Twin Adder (Gridania's Grand Company)
+霊災[れいさい] = Umbral Calamity (a world-changing disaster)
+第七霊災 = the Seventh Umbral Calamity
+原初世界 = the Source (the original world)
+鏡像世界 = reflection; one of the mirror worlds of the Source
+第一世界 = the First (a reflection of the Source)
+罪喰い = Sin Eater
+妖異 = voidsent (demons from the void)
+魔導[まどう] = magitek (Garlean magic-powered technology)
+魔導アーマー = magitek armor
+竜詩戦争 = the Dragonsong War
+
+# Seasonal events
+星芒祭[せいぼうさい] = Starlight Celebration (FFXIV seasonal event)
+紅蓮祭 = Moonfire Faire (FFXIV seasonal event)
+守護天節[しゅごてんせつ] = All Saints' Wake (FFXIV seasonal event)
+降神祭[こうしんさい] = Heavensturn (FFXIV new year event)
+暁月[ぎょうげつ] = dawning moon; Endwalker (as in 暁月のフィナーレ)

@@ -17,11 +17,16 @@ public sealed record OverridePart(string Text, string? Reading);
 public readonly record struct OverrideMatch(int Index, int Length, OverridePart[] Parts);
 
 /// <summary>One of the user's own entries, as shown in the My Dictionary window.</summary>
-public sealed record UserEntryInfo(string Raw, string Match, OverridePart[] Parts)
+public sealed record UserEntryInfo(string Raw, string Match, OverridePart[] Parts, string? Meaning = null)
 {
-    // Example: 狼の首輪  「おおかみ」の「くびわ」
+    // Examples: 狼の首輪  「おおかみ」の「くびわ」  = wolf's collar
+    //           複製体  = replica (a meaning only, the reading stays as it is)
     public string Display =>
-        Match + "  " + string.Concat(Parts.Select(p => p.Reading != null ? $"「{p.Reading}」" : p.Text));
+        Match +
+        (Parts.Any(p => p.Reading != null)
+            ? "  " + string.Concat(Parts.Select(p => p.Reading != null ? $"「{p.Reading}」" : p.Text))
+            : string.Empty) +
+        (string.IsNullOrEmpty(Meaning) ? string.Empty : "  = " + Meaning);
 }
 
 /// <summary>
@@ -30,7 +35,9 @@ public sealed record UserEntryInfo(string Raw, string Match, OverridePart[] Part
 ///   八分儀[はちぶんぎ]
 ///   人気[ひとけ]のない
 /// The whole line (without brackets) is the text to match, so extra words act as context.
-/// The user's file is normally edited through the My Dictionary window.
+/// An optional English meaning follows an equals sign, for words no dictionary has:
+///   複製体[ふくせいたい] = replica; clone
+/// Senses are separated with |. The user's file is normally edited through the My Dictionary window.
 /// </summary>
 public sealed class UserDictionary : IDisposable
 {
@@ -48,6 +55,11 @@ public sealed class UserDictionary : IDisposable
         "#",
         "#   八分儀[はちぶんぎ]         a name that is always read this way",
         "#   人気[ひとけ]のない場所      only applies when followed by のない場所",
+        "#",
+        "# A meaning can follow an equals sign. It is shown when you hover the word, before any",
+        "# dictionary meaning. Separate several meanings with |:",
+        "#",
+        "#   複製体[ふくせいたい] = replica; clone",
         "",
     });
 
@@ -57,11 +69,13 @@ public sealed class UserDictionary : IDisposable
         public string Match = string.Empty;
         public OverridePart[] Parts = Array.Empty<OverridePart>();
         public bool IsUser;
+        public string? Meaning;
     }
 
     private sealed class Lookup
     {
         public readonly Dictionary<char, Entry[]> ByFirstChar = new();
+        public readonly Dictionary<string, Entry> ByMeaningText = new(StringComparer.Ordinal);
         public int Count;
     }
 
@@ -207,13 +221,25 @@ public sealed class UserDictionary : IDisposable
             Problems = problems;
             UserEntries = entries
                 .Where(e => e.IsUser)
-                .Select(e => new UserEntryInfo(e.Raw, e.Match, e.Parts))
+                .Select(e => new UserEntryInfo(e.Raw, e.Match, e.Parts, e.Meaning))
                 .ToList();
             current = Build(entries);
 
             Plugin.Log.Information($"[Furigana] overrides loaded: {shipped} shipped, {user} yours");
             onChanged();
         }
+    }
+
+    /// <summary>
+    /// A meaning written for this exact text, or null. FromUser is false for the shipped file.
+    /// </summary>
+    public string? GetMeaning(string? text, out bool fromUser)
+    {
+        fromUser = false;
+        if (string.IsNullOrEmpty(text) || !current.ByMeaningText.TryGetValue(text, out var entry)) return null;
+
+        fromUser = entry.IsUser;
+        return entry.Meaning;
     }
 
     /// <summary>
@@ -324,8 +350,21 @@ public sealed class UserDictionary : IDisposable
     }
 
     // "人気[ひとけ]のない" -> parts: ("人気", "ひとけ"), ("のない", null). Match text: "人気のない".
+    // "複製体[ふくせいたい] = replica" also has a meaning. A meaning without readings is allowed too
+    // ("複製体 = replica"): the word then keeps its normal reading and only the meaning is added.
     private static Entry? ParseLine(string line, bool user)
     {
+        var raw = line;
+        string? meaning = null;
+        var eq = line.IndexOf('=');
+        if (eq >= 0)
+        {
+            meaning = line[(eq + 1)..].Trim();
+            line = line[..eq].Trim();
+            if (meaning.Length == 0) meaning = null;
+            if (line.Length == 0) return null;
+        }
+
         var parts = new List<OverridePart>();
         var plain = new StringBuilder();
         var hasReading = false;
@@ -361,11 +400,12 @@ public sealed class UserDictionary : IDisposable
         }
 
         if (plain.Length > 0) parts.Add(new OverridePart(plain.ToString(), null));
-        if (!hasReading) return null;
+        if (!hasReading && meaning == null) return null;
 
         return new Entry
         {
-            Raw = line,
+            Raw = raw,
+            Meaning = meaning,
             Match = string.Concat(parts.Select(p => p.Text)),
             Parts = parts.ToArray(),
             IsUser = user,
@@ -375,7 +415,13 @@ public sealed class UserDictionary : IDisposable
     private static Lookup Build(List<Entry> entries)
     {
         var lookup = new Lookup { Count = entries.Count };
-        foreach (var group in entries.GroupBy(e => e.Match[0]))
+
+        // Meanings by the text they are for. The user's entry wins over the shipped one.
+        foreach (var e in entries.Where(e => e.Meaning != null).OrderBy(e => e.IsUser))
+            lookup.ByMeaningText[e.Match] = e;
+
+        // Entries that only add a meaning do not change readings.
+        foreach (var group in entries.Where(e => e.Parts.Any(p => p.Reading != null)).GroupBy(e => e.Match[0]))
         {
             // Longest first so the most specific entry wins. On a tie the user's entry wins.
             lookup.ByFirstChar[group.Key] = group

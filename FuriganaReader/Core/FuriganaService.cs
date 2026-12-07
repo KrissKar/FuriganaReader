@@ -180,6 +180,10 @@ public sealed class FuriganaService : IDisposable
         {
             AddAnalyzed(t, line[segmentStart..match.Index], tokens);
 
+            // The parts with readings form one word, named after the whole entry, so a meaning written
+            // for the entry is found when any of its kanji is hovered.
+            var matchText = line.Substring(match.Index, match.Length);
+            var group = tokens.Count;
             foreach (var part in match.Parts)
             {
                 if (part.Reading == null)
@@ -187,9 +191,9 @@ public sealed class FuriganaService : IDisposable
                 else
                     tokens.Add(new Token(string.Empty, part.Text, part.Reading, string.Empty)
                     {
-                        Lemma = part.Text,
+                        Lemma = matchText,
                         WordReading = part.Reading,
-                        Group = tokens.Count,
+                        Group = group,
                     });
             }
 

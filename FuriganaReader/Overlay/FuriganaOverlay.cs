@@ -733,8 +733,6 @@ public sealed unsafe class FuriganaOverlay : IDisposable
             }
         }
 
-        if (!meanings.Ready) return own;
-
         if (!boundaryCache.TryGetValue(tokens, out var bounds))
         {
             bounds = BuildBoundaries(tokens, text);
@@ -762,7 +760,7 @@ public sealed unsafe class FuriganaOverlay : IDisposable
                     if (!bounds[end] || end - start <= bestEnd - bestStart) continue;
 
                     var candidate = text[start..end];
-                    if (!TextUtil.HasKanji(candidate) || !meanings.Contains(candidate)) continue;
+                    if (!TextUtil.HasKanji(candidate) || !IsKnownWord(candidate)) continue;
 
                     bestStart = start;
                     bestEnd = end;
@@ -771,12 +769,32 @@ public sealed unsafe class FuriganaOverlay : IDisposable
             }
         }
 
-        var ownKnown = own is { } o && meanings.Lookup(o.Lemma, o.Surface, o.Reading) != null;
+        var ownKnown = own is { } o && FindMeaning(o.Lemma, o.Surface, o.Reading) != null;
         if (bestStart < 0 || (ownKnown && own!.Value.Length >= bestEnd - bestStart))
             return own;
 
         var compound = text[bestStart..bestEnd];
         return new WordSpan(bestStart, bestEnd - bestStart, compound, compound, null);
+    }
+
+    // A word the meaning box can explain: one with a meaning in My Dictionary (or the shipped
+    // glossary), or one the dictionary has.
+    private bool IsKnownWord(string text) =>
+        furigana.Overrides.GetMeaning(text, out _) != null || meanings.Contains(text);
+
+    // The meaning to show: one written in My Dictionary (or the shipped glossary) first, then the dictionary.
+    private Meaning? FindMeaning(string? lemma, string surface, string? reading)
+    {
+        foreach (var form in new[] { lemma, surface })
+        {
+            var own = furigana.Overrides.GetMeaning(form, out var fromUser);
+            if (own == null) continue;
+
+            var senses = own.Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (senses.Length > 0) return new Meaning(senses, fromUser ? "My Dictionary" : "Furigana Reader");
+        }
+
+        return meanings.Lookup(lemma, surface, reading);
     }
 
     // Positions in the text where a token starts or ends.
@@ -885,7 +903,7 @@ public sealed unsafe class FuriganaOverlay : IDisposable
         var center = (h.Min + h.Max) / 2f;
         if (IsPointCovered(center, h.StackKey, viewport)) return;
 
-        var meaning = meanings.Lookup(h.Lemma, h.Surface, h.Reading);
+        var meaning = FindMeaning(h.Lemma, h.Surface, h.Reading);
         if (meaning == null || meaning.Senses.Length == 0) return;
         var senses = meaning.Senses;
 

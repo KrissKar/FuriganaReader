@@ -14,7 +14,8 @@ namespace FuriganaReader.Windows;
 
 /// <summary>
 /// The user's own reading corrections. Type a word, type a reading for each run of kanji,
-/// press + to add it. Entries are listed below and can be removed while holding Ctrl.
+/// optionally a meaning, press + to add it. Entries are listed below and can be removed while
+/// holding Ctrl.
 /// </summary>
 public class DictionaryWindow : Window, IDisposable
 {
@@ -36,6 +37,7 @@ public class DictionaryWindow : Window, IDisposable
     private readonly Dictionary<string, string> remembered = new();
 
     private string wordText = string.Empty;
+    private string meaningText = string.Empty;
     private string builtFor = string.Empty;
     private string statusText = string.Empty;
     private bool statusIsError;
@@ -139,13 +141,21 @@ public class DictionaryWindow : Window, IDisposable
         if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
             ImGui.SetTooltip("Add this entry");
 
+        // Optional meaning, shown when the word is hovered in the game.
+        ImGui.Spacing();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Meaning (optional):");
+        ImGui.SameLine();
+        ImGui.SetNextItemWidth(Math.Max(200f * scale, ImGui.GetContentRegionAvail().X - 8f * scale));
+        ImGui.InputTextWithHint("##meaning", "e.g. replica; clone   (separate several meanings with |)", ref meaningText, 300);
+
         // Hint or result message.
         if (statusText.Length > 0)
             ImGui.TextColored(statusIsError ? Red : Green, statusText);
         else if (hint.Length > 0)
             ImGui.TextColored(hintIsError ? Red : Gray, hint);
         else
-            ImGui.TextColored(Gray, "Type the reading under each kanji.");
+            ImGui.TextColored(Gray, "Type a reading under the kanji, a meaning, or both.");
     }
 
     // A button showing an icon from the icon font.
@@ -272,9 +282,16 @@ public class DictionaryWindow : Window, IDisposable
         var word = wordText.Trim();
         if (word.Length == 0) return false;
 
-        if (word.Contains('[') || word.Contains(']'))
+        if (word.Contains('[') || word.Contains(']') || word.Contains('='))
         {
-            hint = "The text cannot contain [ or ].";
+            hint = "The text cannot contain [, ] or =.";
+            isError = true;
+            return false;
+        }
+
+        if (meaningText.Contains('[') || meaningText.Contains(']') || meaningText.Contains('='))
+        {
+            hint = "The meaning cannot contain [, ] or =.";
             isError = true;
             return false;
         }
@@ -286,12 +303,22 @@ public class DictionaryWindow : Window, IDisposable
             return false;
         }
 
+        // Readings are optional when a meaning is given: then the word keeps its normal reading.
+        var filled = kanjiSegments.Count(k => k.Reading.Trim().Length > 0);
+        var hasMeaning = meaningText.Trim().Length > 0;
+        if (filled == 0)
+        {
+            if (hasMeaning) return true;
+            hint = "Type a reading under the kanji, a meaning, or both.";
+            return false;
+        }
+
         foreach (var segment in kanjiSegments)
         {
             var reading = segment.Reading.Trim();
             if (reading.Length == 0)
             {
-                hint = "Type a reading for every kanji box.";
+                hint = "Fill every reading box, or leave them all empty to add only a meaning.";
                 return false;
             }
 
@@ -309,7 +336,13 @@ public class DictionaryWindow : Window, IDisposable
     private void TryAdd(UserDictionary store)
     {
         // Build the file line, e.g. 狼[おおかみ]の首輪[くびわ].
-        var line = string.Concat(segments.Select(s => s.IsKanji ? $"{s.Text}[{s.Reading.Trim()}]" : s.Text));
+        // With a meaning: 複製体[ふくせいたい] = replica; clone
+        // Without readings (only a meaning) the word is written as it is.
+        var withReadings = segments.Any(s => s.IsKanji && s.Reading.Trim().Length > 0);
+        var line = string.Concat(segments.Select(s =>
+            s.IsKanji && withReadings ? $"{s.Text}[{s.Reading.Trim()}]" : s.Text));
+        var meaning = meaningText.Trim();
+        if (meaning.Length > 0) line += " = " + meaning;
         var word = wordText.Trim();
 
         if (store.AddUserEntry(line, out var error))
@@ -318,6 +351,7 @@ public class DictionaryWindow : Window, IDisposable
             statusIsError = false;
 
             wordText = string.Empty;
+            meaningText = string.Empty;
             builtFor = string.Empty;
             segments.Clear();
             remembered.Clear();
