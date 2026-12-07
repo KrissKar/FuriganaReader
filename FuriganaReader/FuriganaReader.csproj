@@ -1,18 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
     <PropertyGroup>
-        <Version>0.0.0.1</Version>
+        <Version>0.9.0.0</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
         <Author>KrissKar</Author>
         <Name>Furigana Reader</Name>
-        <Punchline>Adds furigana readings to Japanese text in the game UI.</Punchline>
-        <Description>Reads Japanese text from game windows and shows hiragana readings for kanji.</Description>
+        <Punchline>Furigana over the game's Japanese text, word meanings on hover, and a JLPT kanji list.</Punchline>
+        <Description>Draws furigana (hiragana readings) over the kanji in the game's Japanese interface, matched to the text's position, size and colour: windows, tooltips, quest text, cast bars and nameplates. Hover a word to see its English meaning. Includes a JLPT kanji list (N5 to N1) with readings, meanings and example sentences: mark the kanji you know and their furigana disappear, so the help fades as you learn. Made for playing the game in Japanese.</Description>
         <RepoUrl>https://github.com/KrissKar/FuriganaReader</RepoUrl>
-        <Tags>japanese;furigana;learning</Tags>
+        <Tags>japanese;furigana;kanji;jlpt;learning;language</Tags>
         <LangVersion>preview</LangVersion>
     </PropertyGroup>
     <ItemGroup>
+        <!-- The plugin's icon in the installer (512x512 PNG). -->
+        <Content Include="images\icon.png" Condition="Exists('images\icon.png')">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
         <Content Include="Overrides.default.txt">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>

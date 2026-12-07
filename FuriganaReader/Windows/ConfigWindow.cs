@@ -36,12 +36,6 @@ public class ConfigWindow : Window, IDisposable
         if (ImGui.SmallButton("Reset section##inline"))
             config.ResetInline();
 
-        // Debug Menu button on the right of the same row.
-        var debugWidth = ImGui.CalcTextSize("Debug Menu").X + ImGui.GetStyle().FramePadding.X * 2f;
-        ImGui.SameLine(ImGui.GetWindowContentRegionMax().X - debugWidth);
-        if (ImGui.SmallButton("Debug Menu"))
-            plugin.ToggleDebugUi();
-
         ImGui.Separator();
 
         var inlineEnabled = config.InlineEnabled;

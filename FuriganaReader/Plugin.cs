@@ -35,7 +35,6 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     public FuriganaService Furigana { get; }
     public Meanings Meanings { get; }
-    public HoverPopup Hover { get; }
     public FuriganaOverlay Overlay { get; }
     public TextCapture Capture { get; }
     public NameplateFurigana Nameplates { get; }
@@ -70,10 +69,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         // Loads the override files and starts loading the dictionary in the background.
         Furigana = new FuriganaService();
-        Hover = new HoverPopup(Furigana, Configuration);
         Meanings = new Meanings();
         Overlay = new FuriganaOverlay(Furigana, Meanings, Configuration);
-        Capture = new TextCapture(Furigana, Hover, Overlay);
+        Capture = new TextCapture(Furigana, Overlay);
         Nameplates = new NameplateFurigana(Furigana, Configuration);
 
         ConfigWindow = new ConfigWindow(this);
@@ -90,11 +88,10 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open the furigana settings"
+            HelpMessage = "Open the furigana settings. /furigana kanji opens the Kanji List, /furigana debug the Debug Menu."
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
-        PluginInterface.UiBuilder.Draw += Hover.Draw;
         PluginInterface.UiBuilder.Draw += Overlay.Draw;
         PluginInterface.UiBuilder.Draw += BigKanji.Draw;
 
@@ -129,7 +126,6 @@ public sealed class Plugin : IAsyncDalamudPlugin
     private void Dispose()
     {
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
-        PluginInterface.UiBuilder.Draw -= Hover.Draw;
         PluginInterface.UiBuilder.Draw -= Overlay.Draw;
         PluginInterface.UiBuilder.Draw -= BigKanji.Draw;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
@@ -153,7 +149,18 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     private void OnCommand(string command, string args)
     {
-        ConfigWindow.Toggle();
+        switch (args.Trim().ToLowerInvariant())
+        {
+            case "debug":
+                DebugWindow.Toggle();
+                break;
+            case "kanji":
+                ToggleKanjiListUi();
+                break;
+            default:
+                ConfigWindow.Toggle();
+                break;
+        }
     }
 
     // The plugin used to be called SamplePlugin, and Dalamud keeps saved data under the plugin's name.

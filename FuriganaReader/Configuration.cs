@@ -55,20 +55,6 @@ public class Configuration : IPluginConfiguration
     /// <summary>Debug: log how the game measured each piece of text (see /xllog).</summary>
     public bool LogMeasurements { get; set; } = false;
 
-    // Hover popup.
-    public bool HoverEnabled { get; set; } = false;
-
-    /// <summary>Key that must be held to show the popup: 0 nothing, 1 Ctrl, 2 Shift, 3 Alt.</summary>
-    public int HoverModifier { get; set; } = 0;
-
-    public bool ShowHitBoxes { get; set; } = false;
-
-    /// <summary>Size of the popup text compared to the default font.</summary>
-    public float PopupTextSize { get; set; } = 1.2f;
-
-    /// <summary>Size of the furigana in the hover popup compared to the popup text.</summary>
-    public float FuriganaSize { get; set; } = 0.5f;
-
     public void Save() => Plugin.PluginInterface.SavePluginConfig(this);
 
     // Reset helpers. Each one restores a group of settings and saves.
@@ -86,25 +72,12 @@ public class Configuration : IPluginConfiguration
         Save();
     }
 
-    public void ResetHover()
-    {
-        var d = Defaults;
-        HoverEnabled = d.HoverEnabled;
-        HoverModifier = d.HoverModifier;
-        Save();
-    }
-
     public void ResetDebug()
     {
-        ResetHover();
-
         var d = Defaults;
         ShowInlineBoxes = d.ShowInlineBoxes;
         InlineVerticalOffset = d.InlineVerticalOffset;
         LogMeasurements = d.LogMeasurements;
-        ShowHitBoxes = d.ShowHitBoxes;
-        PopupTextSize = d.PopupTextSize;
-        FuriganaSize = d.FuriganaSize;
         Save();
     }
 

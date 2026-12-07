@@ -37,14 +37,6 @@ public class DebugWindow : Window, IDisposable
 
     public void Dispose() { }
 
-    private static void ModifierButton(Configuration config, string label, int value)
-    {
-        if (!ImGui.RadioButton(label, config.HoverModifier == value)) return;
-
-        config.HoverModifier = value;
-        config.Save();
-    }
-
     public override void Draw()
     {
         var furigana = plugin.Furigana;
@@ -65,41 +57,6 @@ public class DebugWindow : Window, IDisposable
             SettingsUi.Slider(config, "Height offset",
                 () => config.InlineVerticalOffset, v => config.InlineVerticalOffset = v,
                 -0.4f, 0.4f, defaults.InlineVerticalOffset);
-        });
-
-        SettingsUi.Section("Furigana text popup", () =>
-        {
-            var hoverEnabled = config.HoverEnabled;
-            if (ImGui.Checkbox("Show furigana popup when hovering text", ref hoverEnabled))
-            {
-                config.HoverEnabled = hoverEnabled;
-                config.Save();
-            }
-
-            var showBoxes = config.ShowHitBoxes;
-            if (ImGui.Checkbox("Outline text under the mouse (also shows scale values)", ref showBoxes))
-            {
-                config.ShowHitBoxes = showBoxes;
-                config.Save();
-            }
-
-            ImGui.TextUnformatted("Only while holding:");
-            ImGui.SameLine();
-            ModifierButton(config, "Nothing", 0);
-            ImGui.SameLine();
-            ModifierButton(config, "Ctrl", 1);
-            ImGui.SameLine();
-            ModifierButton(config, "Shift", 2);
-            ImGui.SameLine();
-            ModifierButton(config, "Alt", 3);
-
-            SettingsUi.Slider(config, "Popup text size",
-                () => config.PopupTextSize, v => config.PopupTextSize = v,
-                0.8f, 2.0f, defaults.PopupTextSize);
-
-            SettingsUi.Slider(config, "Popup furigana size",
-                () => config.FuriganaSize, v => config.FuriganaSize = v,
-                0.35f, 0.8f, defaults.FuriganaSize);
         });
 
         SettingsUi.Section("Debug", () =>
@@ -162,7 +119,7 @@ public class DebugWindow : Window, IDisposable
         if (ImGui.Button("Settings"))
             plugin.ToggleConfigUi();
 
-        ImGui.TextDisabled("Hover text in the game to pin it to the top. Use Copy to paste it elsewhere.");
+        ImGui.TextDisabled("Use Copy to paste a line elsewhere.");
 
         ImGui.Separator();
 

@@ -61,7 +61,6 @@ public sealed unsafe class TextCapture : IDisposable
     }
 
     private readonly FuriganaService furigana;
-    private readonly HoverPopup hover;
     private readonly FuriganaOverlay overlay;
     private readonly List<CapturedLine> lines = new();
     private readonly Dictionary<string, CapturedLine> byKey = new();
@@ -72,13 +71,10 @@ public sealed unsafe class TextCapture : IDisposable
     // Only touched on the game's main thread (addon events and ImGui drawing).
     public IReadOnlyList<CapturedLine> Lines => lines;
 
-    public TextCapture(FuriganaService furigana, HoverPopup hover, FuriganaOverlay overlay)
+    public TextCapture(FuriganaService furigana, FuriganaOverlay overlay)
     {
         this.furigana = furigana;
-        this.hover = hover;
         this.overlay = overlay;
-
-        hover.Hovered += OnHovered;
 
         // No addon names given: these listen to every addon.
         Plugin.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, OnAddonEvent);
@@ -88,7 +84,6 @@ public sealed unsafe class TextCapture : IDisposable
 
     public void Dispose()
     {
-        hover.Hovered -= OnHovered;
         Plugin.AddonLifecycle.UnregisterListener(OnAddonEvent);
     }
 
@@ -98,21 +93,6 @@ public sealed unsafe class TextCapture : IDisposable
         byKey.Clear();
         // Forget fingerprints so open windows get captured again right away.
         states.Clear();
-    }
-
-    // Called every frame while the mouse is over a line. Makes sure the line is in the list
-    // and records when it was hovered, so the debug window can pin and highlight it.
-    private void OnHovered(HoverHit hit)
-    {
-        try
-        {
-            var line = Add(hit.Addon, hit.Text, false);
-            line.LastHover = Environment.TickCount64;
-        }
-        catch (Exception ex)
-        {
-            Plugin.Log.Error(ex, "[Furigana] failed to record hovered text");
-        }
     }
 
     private static bool IsIgnored(string name)
@@ -144,15 +124,6 @@ public sealed unsafe class TextCapture : IDisposable
 
             if (type == AddonEvent.PostDraw)
             {
-                // Hover check runs every frame for every open window, but it only compares
-                // numbers until the mouse is actually inside a text box, so it is cheap.
-                if (hover.Active)
-                {
-                    var th = FrameStats.Start();
-                    HitTest(name, addon->Scale, &addon->UldManager, hover.MousePos, 0);
-                    FrameStats.Stop(FrameStats.Part.Hover, th);
-                }
-
                 // Furigana drawn over the text of this window.
                 overlay.Collect(name, addon);
             }
@@ -244,43 +215,6 @@ public sealed unsafe class TextCapture : IDisposable
                 var component = ((AtkComponentNode*)node)->Component;
                 if (component != null)
                     CollectText(&component->UldManager, output, depth + 1);
-            }
-        }
-    }
-
-    // Looks for a visible text node whose screen box contains the mouse.
-    // Windows are drawn back to front, so a later hit replaces an earlier one.
-    private void HitTest(string addonName, float windowScale, AtkUldManager* manager, Vector2 mouse, int depth)
-    {
-        for (var i = 0; i < manager->NodeListCount; i++)
-        {
-            var node = manager->NodeList[i];
-            if (node == null) continue;
-            if ((node->NodeFlags & NodeFlags.Visible) == 0) continue;
-
-            if (node->Type == NodeType.Text)
-            {
-                // Real on-screen size: the node's size times its own scale and every parent's.
-                var scale = NodeGeometry.Scale(node);
-                var x = node->ScreenX;
-                var y = node->ScreenY;
-                var w = node->Width * scale.X;
-                var h = node->Height * scale.Y;
-
-                if (mouse.X < x || mouse.X > x + w || mouse.Y < y || mouse.Y > y + h) continue;
-                if (!NodeGeometry.IsEffectivelyVisible(node)) continue;
-
-                var text = TextUtil.Clean(((AtkTextNode*)node)->NodeText.ToString());
-                if (text.Length == 0 || !TextUtil.HasKanji(text)) continue;
-
-                hover.Submit(new HoverHit(
-                    addonName, text, new Vector2(x, y), new Vector2(w, h), scale, windowScale));
-            }
-            else if ((int)node->Type >= 1000 && depth < 8)
-            {
-                var component = ((AtkComponentNode*)node)->Component;
-                if (component != null)
-                    HitTest(addonName, windowScale, &component->UldManager, mouse, depth + 1);
             }
         }
     }
