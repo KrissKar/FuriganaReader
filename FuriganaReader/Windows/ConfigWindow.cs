@@ -124,6 +124,12 @@ public class ConfigWindow : Window, IDisposable
         var store = plugin.Furigana.Overrides;
         ImGui.TextUnformatted($"Loaded: {store.ShippedCount} shipped, {store.UserCount} yours");
 
+        if (ImGui.Button("View shipped dictionary"))
+            plugin.ToggleShippedDictionaryUi();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The words this plugin adds on top of the official dictionaries");
+
+        ImGui.SameLine();
         if (ImGui.Button("Edit my dictionary"))
             plugin.ToggleDictionaryUi();
 

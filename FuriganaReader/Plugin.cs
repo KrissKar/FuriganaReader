@@ -40,6 +40,7 @@ public sealed class Plugin : IDalamudPlugin
     private ConfigWindow ConfigWindow { get; init; }
     private DebugWindow DebugWindow { get; init; }
     private DictionaryWindow DictionaryWindow { get; init; }
+    private ShippedDictionaryWindow ShippedDictionaryWindow { get; init; }
 
     public Plugin()
     {
@@ -57,10 +58,12 @@ public sealed class Plugin : IDalamudPlugin
         ConfigWindow = new ConfigWindow(this);
         DebugWindow = new DebugWindow(this);
         DictionaryWindow = new DictionaryWindow(this);
+        ShippedDictionaryWindow = new ShippedDictionaryWindow(this);
 
         WindowSystem.AddWindow(ConfigWindow);
         WindowSystem.AddWindow(DebugWindow);
         WindowSystem.AddWindow(DictionaryWindow);
+        WindowSystem.AddWindow(ShippedDictionaryWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
@@ -151,4 +154,5 @@ public sealed class Plugin : IDalamudPlugin
     public void ToggleConfigUi() => ConfigWindow.Toggle();
     public void ToggleDebugUi() => DebugWindow.Toggle();
     public void ToggleDictionaryUi() => DictionaryWindow.Toggle();
+    public void ToggleShippedDictionaryUi() => ShippedDictionaryWindow.Toggle();
 }

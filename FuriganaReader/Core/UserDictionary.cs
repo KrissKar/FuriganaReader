@@ -94,6 +94,9 @@ public sealed class UserDictionary : IDisposable
     /// <summary>The user's entries in file order.</summary>
     public IReadOnlyList<UserEntryInfo> UserEntries { get; private set; } = Array.Empty<UserEntryInfo>();
 
+    /// <summary>The entries shipped with the plugin, in file order (read only).</summary>
+    public IReadOnlyList<UserEntryInfo> ShippedEntries { get; private set; } = Array.Empty<UserEntryInfo>();
+
     /// <summary>Lines that could not be understood, for display in the settings window.</summary>
     public IReadOnlyList<string> Problems { get; private set; } = Array.Empty<string>();
 
@@ -221,6 +224,10 @@ public sealed class UserDictionary : IDisposable
             Problems = problems;
             UserEntries = entries
                 .Where(e => e.IsUser)
+                .Select(e => new UserEntryInfo(e.Raw, e.Match, e.Parts, e.Meaning))
+                .ToList();
+            ShippedEntries = entries
+                .Where(e => !e.IsUser)
                 .Select(e => new UserEntryInfo(e.Raw, e.Match, e.Parts, e.Meaning))
                 .ToList();
             current = Build(entries);
