@@ -394,8 +394,22 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
         // (readings sit above their text, so the other edges stay exact). Windows in ExactClip cut
         // readings exactly where they cut their text.
         var hasClip = NodeGeometry.TryGetClip(node, out var clipMin, out var clipMax);
+
+        // The real top edge of the clip, before the room added for readings. A line whose glyphs
+        // are cut by it (scrolled partly or fully past the top) gets no reading, even though the
+        // reading itself would land inside the widened area over the panel above the list. Only
+        // lines shown whole may put their reading above the edge.
+        var textClipTop = float.MinValue;
+        if (NodeGeometry.TryGetListRect(node, out var listMin, out var listMax))
+        {
+            clipMin = hasClip ? Vector2.Max(clipMin, listMin) : listMin;
+            clipMax = hasClip ? Vector2.Min(clipMax, listMax) : listMax;
+            hasClip = true;
+        }
+
         if (hasClip)
         {
+            textClipTop = clipMin.Y;
             if (!exactClipActive)
                 clipMin.Y -= rubyPx * 1.2f;
 
@@ -425,6 +439,7 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
 
         if (componentClipActive && NodeGeometry.TryGetOuterComponentRect(node, out var compMin, out var compMax))
         {
+            textClipTop = Math.Max(textClipTop, compMin.Y);
             compMin.Y -= rubyPx * 1.2f; // room for the reading above the first row
             if (hasClip)
             {
@@ -490,14 +505,15 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
                     reading = span.Ruby.Substring(a1, Math.Max(0, b1 - a1));
                 }
 
-                if (reading.Length > 0)
+                var lineGlyphTop = top + ln * pitchPx + glyphInsetPx;
+                if (reading.Length > 0 && lineGlyphTop + emPx * 0.15f >= textClipTop)
                 {
                     var lw = layout.LineWidth[ln] * scale.X;
                     var lineLeft = horizontal == 1 ? nodePos.X + (nodeW - lw) / 2f
                         : horizontal == 2 ? nodePos.X + nodeW - lw
                         : nodePos.X;
 
-                    var glyphTop = top + ln * pitchPx + glyphInsetPx;
+                    var glyphTop = lineGlyphTop;
                     var y = (roomy.IsManaged(node)
                         ? glyphTop - rubyPx * FuriganaTooltips.RubyLift - FuriganaTooltips.RubyLiftPx
                         : glyphTop - rubyPx * 1.05f) + config.InlineVerticalOffset * emPx;

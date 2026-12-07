@@ -95,4 +95,31 @@ internal static unsafe class NodeGeometry
         max = min + new Vector2(outer->Width * scale.X, outer->Height * scale.Y);
         return max.X > min.X && max.Y > min.Y;
     }
+
+    /// <summary>
+    /// The screen rectangle of the nearest List or TreeList the node sits in. Some lists (the Mogmog
+    /// guide book's) cut off their rows without a clip flag on any parent, so the list's own
+    /// bounds are the only reliable edge.
+    /// </summary>
+    public static bool TryGetListRect(AtkResNode* node, out Vector2 min, out Vector2 max)
+    {
+        min = max = Vector2.Zero;
+
+        for (var n = node->ParentNode; n != null; n = n->ParentNode)
+        {
+            if ((int)n->Type < 1000) continue;
+            var component = ((AtkComponentNode*)n)->Component;
+            if (component == null) continue;
+
+            var kind = component->GetComponentType();
+            if (kind != ComponentType.List && kind != ComponentType.TreeList) continue;
+
+            var scale = Scale(n);
+            min = new Vector2(n->ScreenX, n->ScreenY);
+            max = min + new Vector2(n->Width * scale.X, n->Height * scale.Y);
+            return max.X > min.X && max.Y > min.Y;
+        }
+
+        return false;
+    }
 }
