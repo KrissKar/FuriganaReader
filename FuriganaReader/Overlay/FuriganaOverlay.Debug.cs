@@ -45,7 +45,8 @@ public sealed unsafe partial class FuriganaOverlay
             var parent = node->ParentNode != null ? node->ParentNode->NodeId.ToString() : "-";
             var vis = (node->NodeFlags & NodeFlags.Visible) != 0 ? "V" : "h";
             var line = $"{pad}#{node->NodeId} {node->Type} {vis} pos={node->X:0.#},{node->Y:0.#} " +
-                       $"size={node->Width}x{node->Height} scale={node->ScaleX:0.##} parent={parent} prio={node->Priority}";
+                       $"size={node->Width}x{node->Height} scale={node->ScaleX:0.##} parent={parent} prio={node->Priority} " +
+                       $"alpha={node->Color.A}/{node->Alpha_2} draw={node->DrawFlags:X}";
 
             if (node->Type == NodeType.Text)
             {
@@ -77,7 +78,26 @@ public sealed unsafe partial class FuriganaOverlay
             {
                 var component = ((AtkComponentNode*)node)->Component;
                 if (component != null)
+                {
+                    // Lists keep their own row counts; rows past them can keep old text without being shown.
+                    var kind = component->GetComponentType();
+                    if (kind == ComponentType.TreeList)
+                    {
+                        var tree = (AtkComponentTreeList*)component;
+                        lines[^1] += $" [TreeList items={tree->ItemCount} visible={tree->VisibleItemCount} listLength={tree->AtkComponentList.ListLength}]";
+                    }
+                    else if (kind == ComponentType.List)
+                    {
+                        var list = (AtkComponentList*)component;
+                        lines[^1] += $" [List length={list->ListLength} first={list->FirstVisibleItemIndex} visibleItems={list->NumVisibleItems}]";
+                    }
+                    else
+                    {
+                        lines[^1] += $" [{kind}]";
+                    }
+
                     DumpNodes(&component->UldManager, depth + 1, lines);
+                }
             }
         }
     }

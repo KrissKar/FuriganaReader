@@ -241,7 +241,10 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
         return rect.StackKey;
     }
 
-    private void Walk(AtkUldManager* manager, int depth)
+    // One reusable set per nesting level, holding the row renderers a list is actually using.
+    private readonly HashSet<nint>?[] activeRows = new HashSet<nint>?[9];
+
+    private void Walk(AtkUldManager* manager, int depth, HashSet<nint>? usedRows = null)
     {
         for (var i = 0; i < manager->NodeListCount; i++)
         {
@@ -257,10 +260,52 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
             else if ((int)node->Type >= 1000 && depth < 8)
             {
                 var component = ((AtkComponentNode*)node)->Component;
-                if (component != null)
-                    Walk(&component->UldManager, depth + 1);
+                if (component == null) continue;
+
+                // A list keeps spare row renderers that still hold the text of a previous tab
+                // and stay flagged visible. Only rows the list currently uses are read.
+                if (usedRows != null && !usedRows.Contains((nint)component)
+                    && component->GetComponentType() == ComponentType.ListItemRenderer)
+                    continue;
+
+                Walk(&component->UldManager, depth + 1, UsedRows(component, depth + 1));
             }
         }
+    }
+
+    // The row renderers a list or tree list is showing, or null when the component is not a list
+    // (or the list reports nothing, in which case every row is read as before).
+    private HashSet<nint>? UsedRows(AtkComponentBase* component, int depth)
+    {
+        var kind = component->GetComponentType();
+        if (kind != ComponentType.List && kind != ComponentType.TreeList) return null;
+
+        var set = activeRows[depth] ??= new HashSet<nint>();
+        set.Clear();
+
+        if (kind == ComponentType.TreeList)
+        {
+            var tree = (AtkComponentTreeList*)component;
+            foreach (var item in tree->Items.AsSpan())
+            {
+                var entry = item.Value;
+                if (entry != null && entry->Renderer != null)
+                    set.Add((nint)entry->Renderer);
+            }
+        }
+        else
+        {
+            var list = (AtkComponentList*)component;
+            var count = Math.Min(list->ListLength, list->AllocatedItemRendererListLength);
+            if (list->ItemRendererList != null)
+                for (var i = 0; i < count; i++)
+                {
+                    var renderer = list->ItemRendererList[i].AtkComponentListItemRenderer;
+                    if (renderer != null) set.Add((nint)renderer);
+                }
+        }
+
+        return set.Count > 0 ? set : null;
     }
 
     private void ProcessText(AtkTextNode* tn)
