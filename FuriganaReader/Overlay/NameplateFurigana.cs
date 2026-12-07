@@ -95,12 +95,32 @@ public sealed unsafe class NameplateFurigana : IDisposable
             }
 
             for (var i = 0; i < count; i++)
-                UpdatePlate(addon, i);
+            {
+                // One broken plate must not stop the others (or flood the log every frame).
+                try
+                {
+                    UpdatePlate(addon, i);
+                }
+                catch (Exception ex)
+                {
+                    LogThrottled(ex);
+                }
+            }
         }
         catch (Exception ex)
         {
-            Plugin.Log.Error(ex, "[Furigana] nameplate update failed");
+            LogThrottled(ex);
         }
+    }
+
+    private long lastErrorLog;
+
+    private void LogThrottled(Exception ex)
+    {
+        var now = Environment.TickCount64;
+        if (now - lastErrorLog < 10_000) return;
+        lastErrorLog = now;
+        Plugin.Log.Error(ex, "[Furigana] nameplate update failed");
     }
 
     private void UpdatePlate(AddonNamePlate* addon, int index)
@@ -111,13 +131,16 @@ public sealed unsafe class NameplateFurigana : IDisposable
 
         // The game reuses plates for other characters. If our nodes hang somewhere else now, or the
         // game has taken them off, start over for this plate.
-        if (slot.Nodes.Count > 0 && (slot.Parent != name || ((AtkResNode*)name)->ChildNode != (AtkResNode*)slot.Nodes[0]))
+        if (slot.Nodes.Count > 0 &&
+            (name == null || slot.Parent != name || ((AtkResNode*)name)->ChildNode != (AtkResNode*)slot.Nodes[0]))
         {
             Remove(slot);
             RefreshDrawList(addon, index);
         }
 
-        if (!plate.IsVisible || name == null)
+        // Right after logging in or changing zones some plates are not built yet: the game's own
+        // visibility check would read a missing node, so check for it first.
+        if (plate.RootComponentNode == null || name == null || !plate.IsVisible)
         {
             HideFrom(slot, 0);
             return;
