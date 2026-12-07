@@ -87,6 +87,13 @@ public sealed unsafe class FuriganaTooltips : IDisposable
     // Windows with a fixed frame and a scrolling area inside (the journal): the window keeps its size,
     // and the containers between the text and the scrolling viewport grow instead, so the added
     // height becomes part of what scrolls.
+    // Component types whose texts are included in a window that otherwise only looks at its top level.
+    // Item tooltips list the jobs that can use the item (暗黒騎士) inside type 1006 components.
+    private static readonly Dictionary<string, HashSet<int>> ComponentsInside = new(StringComparer.Ordinal)
+    {
+        ["ItemDetail"] = new HashSet<int> { 1006 },
+    };
+
     private static readonly HashSet<string> FixedFrame = new(StringComparer.Ordinal) { "JournalDetail" };
 
     private readonly Configuration config;
@@ -243,7 +250,7 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             if (root == null) return;
 
             var found = new List<(nint Ptr, int Hash)>();
-            if (enabled) Find(addon, found, LinesOnly.Contains(name));
+            if (enabled) Find(addon, name, found, LinesOnly.Contains(name));
 
             var h = new HashCode();
             h.Add(config.InlineMinSize);
@@ -283,15 +290,17 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         }
     }
 
-    // All nodes of the window; with insideComponents also the nodes inside its components.
-    private static List<nint> AllNodes(AtkUnitBase* addon, bool insideComponents)
+    // All nodes of the window; with insideComponents also the nodes inside all its components,
+    // otherwise only inside the component types listed for it (ComponentsInside).
+    private static List<nint> AllNodes(AtkUnitBase* addon, string name, bool insideComponents)
     {
         var result = new List<nint>();
-        Gather(&addon->UldManager, insideComponents, result, 0);
+        ComponentsInside.TryGetValue(name, out var types);
+        Gather(&addon->UldManager, insideComponents, types, result, 0);
         return result;
     }
 
-    private static void Gather(AtkUldManager* manager, bool insideComponents, List<nint> result, int depth)
+    private static void Gather(AtkUldManager* manager, bool insideComponents, HashSet<int>? types, List<nint> result, int depth)
     {
         for (var i = 0; i < manager->NodeListCount; i++)
         {
@@ -299,18 +308,19 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             if (n == null) continue;
             result.Add((nint)n);
 
-            if (insideComponents && (int)n->Type >= 1000 && depth < 6)
-            {
-                var component = ((AtkComponentNode*)n)->Component;
-                if (component != null) Gather(&component->UldManager, true, result, depth + 1);
-            }
+            var type = (int)n->Type;
+            if (type < 1000 || depth >= 6) continue;
+            if (!insideComponents && (types == null || !types.Contains(type))) continue;
+
+            var component = ((AtkComponentNode*)n)->Component;
+            if (component != null) Gather(&component->UldManager, insideComponents, types, result, depth + 1);
         }
     }
 
     // Visible text with kanji, anywhere in the window.
-    private static void Find(AtkUnitBase* addon, List<(nint, int)> list, bool insideComponents)
+    private static void Find(AtkUnitBase* addon, string name, List<(nint, int)> list, bool insideComponents)
     {
-        foreach (var ptr in AllNodes(addon, insideComponents))
+        foreach (var ptr in AllNodes(addon, name, insideComponents))
         {
             var n = (AtkResNode*)ptr;
             if (n->Type != NodeType.Text) continue;
@@ -325,9 +335,9 @@ public sealed unsafe class FuriganaTooltips : IDisposable
     }
 
     // Every node of the window with its position measured from the root (parent chain of local positions).
-    private static void Collect(AtkUnitBase* addon, AtkResNode* root, List<Entry> list, bool insideComponents)
+    private static void Collect(AtkUnitBase* addon, string name, AtkResNode* root, List<Entry> list, bool insideComponents)
     {
-        foreach (var ptr in AllNodes(addon, insideComponents))
+        foreach (var ptr in AllNodes(addon, name, insideComponents))
         {
             var n = (AtkResNode*)ptr;
             if (n == root) continue;
@@ -417,7 +427,7 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         // The layout as the game made it (everything was undone just before).
         var entries = new List<Entry>();
         var linesOnly = LinesOnly.Contains(state.Name);
-        Collect(addon, root, entries, linesOnly);
+        Collect(addon, state.Name, root, entries, linesOnly);
 
         var rootYOf = new Dictionary<nint, float>();
         var rootXOf = new Dictionary<nint, float>();
