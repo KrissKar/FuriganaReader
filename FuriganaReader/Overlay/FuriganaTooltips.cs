@@ -28,6 +28,9 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         public readonly Dictionary<nint, (float After, float Delta)> MovedY = new();
         public readonly Dictionary<nint, (ushort After, float Delta)> Grown = new();
         public readonly Dictionary<nint, (byte Orig, byte Set)> Spacing = new();
+
+        // Scrollbars whose range was lengthened (fixed-frame windows): original and new values.
+        public readonly Dictionary<nint, (int OrigMax, int SetMax, short OrigOff, short SetOff)> Scroll = new();
         public readonly List<nint> Managed = new();
 
         // Keeping the tooltip on screen: only the root node is moved, never the window itself, so the
@@ -59,6 +62,10 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         public float Pad;
         public float Growth;
         public float Extra => Pad + Growth;
+        public readonly List<nint> Members = new();
+
+        // Fixed-frame windows: the clipping viewport the texts sit in. Only nodes inside it move.
+        public nint Container;
     }
 
     private struct Entry
@@ -69,13 +76,18 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         public float RootX;
     }
 
-    private static readonly string[] WindowNames = { "ActionDetail", "ItemDetail", "_ToDoList" };
+    private static readonly string[] WindowNames = { "ActionDetail", "ItemDetail", "_ToDoList", "JournalDetail" };
 
     // Windows that only get room between the lines of text that wraps onto more than one line:
     // nothing is added above single lines, readings keep their normal size, and the window is not
     // moved (the quest tracker sits where the HUD layout puts it). Their entries are components, so
     // texts inside components are included.
-    private static readonly HashSet<string> LinesOnly = new(StringComparer.Ordinal) { "_ToDoList" };
+    private static readonly HashSet<string> LinesOnly = new(StringComparer.Ordinal) { "_ToDoList", "JournalDetail" };
+
+    // Windows with a fixed frame and a scrolling area inside (the journal): the window keeps its size,
+    // and the containers between the text and the scrolling viewport grow instead, so the added
+    // height becomes part of what scrolls.
+    private static readonly HashSet<string> FixedFrame = new(StringComparer.Ordinal) { "JournalDetail" };
 
     private readonly Configuration config;
     private readonly Dictionary<nint, State> states = new();
@@ -351,6 +363,9 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         foreach (var (ptr, (_, set)) in state.Spacing)
             if (((AtkTextNode*)ptr)->LineSpacing != set) return false;
 
+        foreach (var (ptr, v) in state.Scroll)
+            if (((AtkComponentScrollBar*)ptr)->ScrollMaxPosition != v.SetMax) return false;
+
         return true;
     }
 
@@ -379,8 +394,17 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             ((AtkResNode*)tn)->DrawFlags |= 0x1;
         }
 
+        foreach (var (ptr, v) in state.Scroll)
+        {
+            var sb = (AtkComponentScrollBar*)ptr;
+            if (sb->ScrollMaxPosition == v.SetMax) sb->ScrollMaxPosition = v.OrigMax;
+            if (sb->ContentNodeOffScreenLength == v.SetOff) sb->ContentNodeOffScreenLength = v.OrigOff;
+            if (sb->ScrollPosition > sb->ScrollMaxPosition) sb->ScrollPosition = Math.Max(0, sb->ScrollMaxPosition);
+        }
+
         foreach (var p in state.Managed) managed.Remove(p);
 
+        state.Scroll.Clear();
         state.MovedY.Clear();
         state.Grown.Clear();
         state.Spacing.Clear();
@@ -510,18 +534,31 @@ public sealed unsafe class FuriganaTooltips : IDisposable
                 g.Pad = Math.Max(g.Pad, t.Pad);
                 g.Growth = Math.Max(g.Growth, t.Growth);
                 g.Bottom = Math.Max(g.Bottom, t.RootY + t.TextH);
+                g.Members.Add(t.Ptr);
             }
             else
             {
-                groups.Add(new Group { Top = t.RootY, Bottom = t.RootY + t.TextH, Pad = t.Pad, Growth = t.Growth });
+                var ng = new Group { Top = t.RootY, Bottom = t.RootY + t.TextH, Pad = t.Pad, Growth = t.Growth };
+                ng.Members.Add(t.Ptr);
+                groups.Add(ng);
             }
         }
 
-        float Shift(float rootY)
+        // In fixed-frame windows each group only moves what is inside its own scrolling viewport,
+        // so the window's frame and footer stay put.
+        var fixedFrame = FixedFrame.Contains(state.Name);
+        if (fixedFrame)
+        {
+            foreach (var g in groups)
+                g.Container = g.Members.Count > 0 ? (nint)ClipAncestor((AtkResNode*)g.Members[0], root) : 0;
+        }
+
+        float Shift(AtkResNode* n, float rootY)
         {
             var total = 0f;
             foreach (var g in groups)
             {
+                if (g.Container != 0 && !IsInside(n, (AtkResNode*)g.Container)) continue;
                 if (rootY > g.Top + 0.5f) total += g.Extra;
                 else if (rootY >= g.Top - 0.5f) total += g.Pad;
             }
@@ -540,11 +577,11 @@ public sealed unsafe class FuriganaTooltips : IDisposable
             var parentShift = 0f;
             if (e.Parent != null && e.Parent != root)
             {
-                if (rootYOfNode.TryGetValue((nint)e.Parent, out var pry)) parentShift = Shift(pry);
-                else if (TryRootPosition(e.Parent, root, out _, out var py)) parentShift = Shift(py);
+                if (rootYOfNode.TryGetValue((nint)e.Parent, out var pry)) parentShift = Shift(e.Parent, pry);
+                else if (TryRootPosition(e.Parent, root, out _, out var py)) parentShift = Shift(e.Parent, py);
             }
 
-            shifts.Add((e, Shift(e.RootY) - parentShift));
+            shifts.Add((e, Shift(e.Node, e.RootY) - parentShift));
         }
 
         foreach (var (e, local) in shifts)
@@ -583,6 +620,65 @@ public sealed unsafe class FuriganaTooltips : IDisposable
         var totalExtra = 0f;
         foreach (var g in groups) totalExtra += g.Extra;
 
+        if (FixedFrame.Contains(state.Name))
+        {
+            // Fixed frame: grow the containers around each text up to (not including) the clipping
+            // viewport, by the room added inside them.
+            var grow = new Dictionary<nint, float>();
+            foreach (var g in groups)
+            {
+                var seen = new HashSet<nint>();
+                foreach (var member in g.Members)
+                {
+                    for (var p = ((AtkResNode*)member)->ParentNode; p != null && p != root; p = p->ParentNode)
+                    {
+                        if ((p->NodeFlags & NodeFlags.Clip) != 0) break;
+                        if (!seen.Add((nint)p)) continue;
+                        grow[(nint)p] = (grow.TryGetValue((nint)p, out var sum) ? sum : 0f) + g.Extra;
+                    }
+                }
+            }
+
+            foreach (var (ptr, extra) in grow)
+                Grow(state, (AtkResNode*)ptr, extra);
+
+            // The game works out how far a scrollbar can scroll once, from the content as it laid it
+            // out. Lengthen each scrollbar by the room added inside the content it scrolls.
+            foreach (var e in entries)
+            {
+                if ((int)e.Node->Type < 1000) continue;
+                var component = ((AtkComponentNode*)e.Node)->Component;
+                if (component == null || component->GetComponentType() != ComponentType.ScrollBar) continue;
+
+                var sb = (AtkComponentScrollBar*)component;
+                if (sb->ContentNode == null) continue;
+
+                var added = 0f;
+                foreach (var g in groups)
+                {
+                    foreach (var member in g.Members)
+                    {
+                        if (!IsInside((AtkResNode*)member, sb->ContentNode)) continue;
+                        added += g.Extra;
+                        break;
+                    }
+                }
+
+                var add = (int)Math.Ceiling(added);
+                if (add <= 0) continue;
+
+                var origMax = sb->ScrollMaxPosition;
+                var origOff = sb->ContentNodeOffScreenLength;
+                sb->ScrollMaxPosition = origMax + add;
+                sb->ContentNodeOffScreenLength = (short)Math.Clamp(origOff + add, short.MinValue, short.MaxValue);
+                state.Scroll[(nint)sb] = (origMax, sb->ScrollMaxPosition, origOff, sb->ContentNodeOffScreenLength);
+            }
+
+            state.Active = true;
+            LogBuild(state, targets, groups, totalExtra);
+            return;
+        }
+
         var rootNewH = (ushort)Math.Clamp(root->Height + totalExtra, 0f, ushort.MaxValue);
         state.Grown[(nint)root] = (rootNewH, rootNewH - (float)root->Height);
         root->SetHeight(rootNewH);
@@ -612,14 +708,33 @@ public sealed unsafe class FuriganaTooltips : IDisposable
 
         state.Active = true;
 
-        if (config.LogMeasurements)
+        LogBuild(state, targets, groups, totalExtra);
+    }
+
+    // The closest ancestor that clips its children (a scrolling viewport), or null.
+    private static AtkResNode* ClipAncestor(AtkResNode* node, AtkResNode* root)
+    {
+        for (var p = node->ParentNode; p != null && p != root; p = p->ParentNode)
+            if ((p->NodeFlags & NodeFlags.Clip) != 0) return p;
+        return null;
+    }
+
+    private static bool IsInside(AtkResNode* node, AtkResNode* container)
+    {
+        for (var p = node; p != null; p = p->ParentNode)
+            if (p == container) return true;
+        return false;
+    }
+
+    private void LogBuild(State state, List<Target> targets, List<Group> groups, float totalExtra)
+    {
+        if (!config.LogMeasurements) return;
+
+        Plugin.Log.Information("[Furigana] roomy {Name}: {T} texts, {G} rows, +{Extra}px", state.Name, targets.Count, groups.Count, totalExtra);
+        foreach (var t in targets)
         {
-            Plugin.Log.Information("[Furigana] roomy {Name}: {T} texts, {G} rows, +{Extra}px", state.Name, targets.Count, groups.Count, totalExtra);
-            foreach (var t in targets)
-            {
-                Plugin.Log.Information("[Furigana] roomy   id {Id} y {Y} spacing {O}->{S} pad {P} growth {Gr}",
-                    ((AtkResNode*)t.Ptr)->NodeId, t.RootY, t.Orig, t.Set, t.Pad, t.Growth);
-            }
+            Plugin.Log.Information("[Furigana] roomy   id {Id} y {Y} spacing {O}->{S} pad {P} growth {Gr}",
+                ((AtkResNode*)t.Ptr)->NodeId, t.RootY, t.Orig, t.Set, t.Pad, t.Growth);
         }
     }
 

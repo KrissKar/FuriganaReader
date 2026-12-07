@@ -110,6 +110,11 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
 
     private bool componentClipActive;
 
+    // Windows whose scrolling text area cuts readings exactly at the text's edge (the journal).
+    private static readonly HashSet<string> ExactClip = new(StringComparer.Ordinal) { "JournalDetail" };
+
+    private bool exactClipActive;
+
     private bool windowClipActive;
     private Vector2 windowClipMin;
     private Vector2 windowClipMax;
@@ -197,6 +202,7 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
         }
 
         componentClipActive = ClipToComponent.Contains(addonName);
+        exactClipActive = ExactClip.Contains(addonName);
         windowClipActive = false;
         if (ClipToWindow.Contains(addonName) && addon->RootNode != null)
         {
@@ -339,13 +345,14 @@ public sealed unsafe partial class FuriganaOverlay : IDisposable
         var nodeH = node->Height * scale.Y;
 
         // Scrolling lists clip their rows. Rows scrolled out of view get no furigana. The clip area
-        // is widened a little so a reading sitting just above the top row is not cut off.
+        // is widened upwards a little so a reading sitting just above the top row is not cut off
+        // (readings sit above their text, so the other edges stay exact). Windows in ExactClip cut
+        // readings exactly where they cut their text.
         var hasClip = NodeGeometry.TryGetClip(node, out var clipMin, out var clipMax);
         if (hasClip)
         {
-            var pad = rubyPx * 1.2f;
-            clipMin -= new Vector2(pad);
-            clipMax += new Vector2(pad);
+            if (!exactClipActive)
+                clipMin.Y -= rubyPx * 1.2f;
 
             if (nodePos.X > clipMax.X || nodePos.Y > clipMax.Y ||
                 nodePos.X + nodeW < clipMin.X || nodePos.Y + nodeH < clipMin.Y)
