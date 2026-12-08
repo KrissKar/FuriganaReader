@@ -74,7 +74,22 @@ public sealed class BigKanjiTextures : IDisposable
     }
 
     /// <summary>Called from UiBuilder.Draw.</summary>
-    public unsafe void Draw()
+    public void Draw()
+    {
+        // An error here must not break the rest of the plugin's drawing; the kanji just stays blank.
+        try
+        {
+            Render();
+        }
+        catch (Exception ex)
+        {
+            pending = '\0';
+            onReady = null;
+            Plugin.Log.Error(ex, "[Furigana] could not render a big kanji");
+        }
+    }
+
+    private unsafe void Render()
     {
         if (pending == '\0' || onReady == null) return;
         if (!fonts.TryGetValue(pending, out var entry) || !entry.Font.Available) return;

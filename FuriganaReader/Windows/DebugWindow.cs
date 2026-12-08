@@ -67,7 +67,7 @@ public class DebugWindow : Window, IDisposable
             foreach (var v in ms) total += v;
             ImGui.TextUnformatted($"Frame cost: {total:0.000} ms");
             ImGui.TextDisabled(
-                $"tooltips {ms[0]:0.000}  overlay {ms[1]:0.000}  hover {ms[2]:0.000}  capture {ms[3]:0.000}  draw {ms[4]:0.000}");
+                $"tooltips {ms[0]:0.000}  overlay {ms[1]:0.000}  capture {ms[3]:0.000}  draw {ms[4]:0.000}");
             ImGui.TextDisabled($"text nodes {FrameStats.TextNodes:0}  readings {FrameStats.Readings:0} per frame");
             ImGui.Spacing();
 

@@ -29,8 +29,8 @@ public class KanjiListWindow : Window, IDisposable
     private const float BaseHeight = 640f;
     private const int Columns = 10;
 
-    // While the layout is being tuned: the window is locked at zoom 1 and cannot be resized, so
-    // every measurement on screen is the base size. Set to false to bring resizing back.
+    // The window keeps its tuned size and cannot be resized. Set to false to let a drag on its
+    // edge scale everything inside (the zoom is then saved in the configuration).
     private const bool FixedSize = true;
 
     // Text sizes in unscaled pixels at zoom 1. Text of the same kind shares one size.
