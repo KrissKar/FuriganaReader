@@ -74,6 +74,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         Capture = new TextCapture(Furigana, Overlay);
         Nameplates = new NameplateFurigana(Furigana, Configuration);
 
+        Theme.Init(PluginInterface.UiBuilder);
         ConfigWindow = new ConfigWindow(this);
         DebugWindow = new DebugWindow(this);
         DictionaryWindow = new DictionaryWindow(this);
@@ -134,6 +135,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         WindowSystem.RemoveAllWindows();
 
         ConfigWindow.Dispose();
+        Theme.Dispose();
         DebugWindow.Dispose();
         DictionaryWindow.Dispose();
         BigKanji.Dispose();

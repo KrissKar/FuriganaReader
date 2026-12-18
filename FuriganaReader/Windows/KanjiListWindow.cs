@@ -49,10 +49,11 @@ public class KanjiListWindow : Window, IDisposable
     private const float UiFontPx = 40f;
     private const float BigFontPx = 200f;
 
-    private static readonly Vector4 Gray = new(0.62f, 0.62f, 0.62f, 1f);
-    private static readonly Vector4 Green = new(0.45f, 0.9f, 0.45f, 1f);
-    private static readonly uint LearnedFill = ImGui.ColorConvertFloat4ToU32(new Vector4(0.13f, 0.5f, 0.17f, 1f));
-    private static readonly uint LearnedHover = ImGui.ColorConvertFloat4ToU32(new Vector4(0.17f, 0.6f, 0.22f, 1f));
+    // Colours from the plugin's theme (gold): learned kanji are gold tiles, the rest the card colours.
+    private static readonly Vector4 Gray = Theme.TextDim;
+    private static readonly Vector4 LearnedText = Theme.Accent;
+    private static readonly uint LearnedFill = ImGui.ColorConvertFloat4ToU32(Theme.AccentDark);
+    private static readonly uint LearnedHover = ImGui.ColorConvertFloat4ToU32(new Vector4(0.42f, 0.33f, 0.10f, 1f));
 
     private readonly Plugin plugin;
 
@@ -125,7 +126,11 @@ public class KanjiListWindow : Window, IDisposable
         var zoom = FixedSize ? 1f : plugin.Configuration.KanjiWindowZoom;
         Size = new Vector2(selected != null ? LeftWidth + RightWidth : LeftWidth, BaseHeight) * zoom;
         SizeCondition = resize || FixedSize ? ImGuiCond.Always : ImGuiCond.Appearing;
+
+        Theme.Push();
     }
+
+    public override void PostDraw() => Theme.Pop();
 
     public override void Draw()
     {
@@ -186,8 +191,10 @@ public class KanjiListWindow : Window, IDisposable
         if (selected != null)
         {
             ImGui.SameLine();
-            using var right = ImRaii.Child("KanjiRight", Vector2.Zero, true,
-                ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse);
+            using var card = ImRaii.PushColor(ImGuiCol.ChildBg, Theme.CardBg);
+            using var pad = ImRaii.PushStyle(ImGuiStyleVar.WindowPadding, new Vector2(16f, 14f) * unit);
+            using var right = ImRaii.Child("KanjiRight", Vector2.Zero, false,
+                ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse | ImGuiWindowFlags.AlwaysUseWindowPadding);
             if (right.Success)
             {
                 TextSize(BodyPx);
@@ -290,19 +297,56 @@ public class KanjiListWindow : Window, IDisposable
         for (var n = 5; n >= 1; n--)
         {
             var active = !searching && level == n;
-            using (ImRaii.PushColor(ImGuiCol.Button, ImGui.GetColorU32(ImGuiCol.ButtonActive), active))
+            var kanji = plugin.Kanji.Level(n);
+            var learned = kanji.Count(k => Plugin.Known.IsLearned(k.Kanji));
+            if (LevelItem($"###level{n}", $"JLPT N{n}", $"{learned}/{kanji.Count}", active, new Vector2(width, 42f * unit)))
             {
-                var kanji = plugin.Kanji.Level(n);
-                var learned = kanji.Count(k => Plugin.Known.IsLearned(k.Kanji));
-                if (ImGui.Button($"JLPT N{n} ({learned}/{kanji.Count})###level{n}", new Vector2(width, 42f * unit)))
-                {
-                    level = n;
-                    search = string.Empty;
-                }
+                level = n;
+                search = string.Empty;
             }
 
-            ImGui.Dummy(new Vector2(1f, 4f * unit));
+            ImGui.Dummy(new Vector2(1f, 2f * unit));
         }
+    }
+
+    // A level in the list on the left: its name, its learned count on the right, a rounded
+    // highlight with a gold bar while chosen (like the settings window's sidebar).
+    private bool LevelItem(string id, string name, string count, bool active, Vector2 size)
+    {
+        var pos = ImGui.GetCursorScreenPos();
+        var clicked = ImGui.InvisibleButton(id, size);
+        var hovered = ImGui.IsItemHovered();
+        var draw = ImGui.GetWindowDrawList();
+        var rounding = 8f * unit;
+
+        if (active)
+        {
+            draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(Theme.AccentDark), rounding);
+            draw.AddRectFilled(pos + new Vector2(0f, 9f * unit), pos + new Vector2(4f * unit, size.Y - 9f * unit), ImGui.GetColorU32(Theme.Accent), 2f * unit);
+        }
+        else if (hovered)
+        {
+            draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(Theme.FrameHover), rounding);
+        }
+
+        var nameSize = ImGui.CalcTextSize(name);
+        draw.AddText(pos + new Vector2(16f * unit, (size.Y - nameSize.Y) / 2f),
+            ImGui.GetColorU32(active || hovered ? Theme.Text : Theme.TextDim), name);
+
+        var small = Measure(uiFont, CounterPx * unit, count);
+        DrawText(uiFont, CounterPx * unit, pos + new Vector2(size.X - small.X - 12f * unit, (size.Y - small.Y) / 2f),
+            ImGui.GetColorU32(active ? Theme.Accent : Theme.TextDim), count);
+        return clicked;
+    }
+
+    // A rounded gold button with dark text, at a given size (the main actions of this window).
+    private static bool GoldButton(string label, Vector2 size)
+    {
+        using var colors = ImRaii.PushColor(ImGuiCol.Button, Theme.Accent)
+            .Push(ImGuiCol.ButtonHovered, Theme.AccentHover)
+            .Push(ImGuiCol.ButtonActive, Theme.AccentDark)
+            .Push(ImGuiCol.Text, Theme.AccentText);
+        return ImGui.Button(label, size);
     }
 
     // Title, learned count and the tiles of the chosen level (or the search results).
@@ -326,7 +370,7 @@ public class KanjiListWindow : Window, IDisposable
         var countSize = Measure(uiFont, countPx, count);
         var right = ImGui.GetCursorScreenPos().X + ImGui.GetContentRegionAvail().X;
         DrawText(uiFont, countPx, new Vector2(right - countSize.X - 10f * unit, start.Y + (titleSize.Y - countSize.Y) / 2f),
-                 ImGui.GetColorU32(ImGuiCol.Text), count);
+                 ImGui.GetColorU32(Theme.Accent), count);
 
         ImGui.Dummy(new Vector2(1f, titleSize.Y + 18f * unit));
 
@@ -381,15 +425,18 @@ public class KanjiListWindow : Window, IDisposable
             var learned = Plugin.Known.IsLearned(info.Kanji);
             var fill = learned
                 ? (hovered ? LearnedHover : LearnedFill)
-                : ImGui.GetColorU32(hovered ? ImGuiCol.ButtonHovered : ImGuiCol.Button);
+                : ImGui.GetColorU32(hovered ? Theme.FrameHover : Theme.CardBg);
 
             drawList.AddRectFilled(pos, pos + new Vector2(tile), fill, rounding);
             if (selected == info)
-                drawList.AddRect(pos, pos + new Vector2(tile), ImGui.GetColorU32(ImGuiCol.Text), rounding, ImDrawFlags.None, 2f * unit);
+                drawList.AddRect(pos, pos + new Vector2(tile), ImGui.GetColorU32(Theme.Accent), rounding, ImDrawFlags.None, 2f * unit);
+            else
+                drawList.AddRect(pos, pos + new Vector2(tile), ImGui.GetColorU32(learned ? Theme.AccentDark : Theme.CardBorder), rounding, ImDrawFlags.None, 1f);
 
             var text = info.Kanji.ToString();
             var size = Measure(uiFont, kanjiPx, text);
-            DrawText(uiFont, kanjiPx, pos + (new Vector2(tile) - size) / 2f, ImGui.GetColorU32(ImGuiCol.Text), text);
+            DrawText(uiFont, kanjiPx, pos + (new Vector2(tile) - size) / 2f,
+                ImGui.GetColorU32(learned ? Theme.AccentHover : Theme.Text), text);
 
             if (hovered && info.Meanings.Length > 0)
                 Tooltip(string.Join(", ", info.Meanings.Take(3)));
@@ -408,7 +455,7 @@ public class KanjiListWindow : Window, IDisposable
         using (ImRaii.Disabled(!ctrl))
         {
             var label = all ? $"Mark all of N{level} as not learned" : $"Mark all of N{level} as learned";
-            if (ImGui.Button(label, new Vector2(ImGui.CalcTextSize(label).X + 30f * unit, 36f * unit)))
+            if (GoldButton(label, new Vector2(ImGui.CalcTextSize(label).X + 30f * unit, 36f * unit)))
                 Plugin.Known.SetMany(list.Select(k => k.Kanji), !all);
         }
 
@@ -452,7 +499,7 @@ public class KanjiListWindow : Window, IDisposable
 
         var state = learned ? "Learned" : "Not yet learned";
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (width - ImGui.CalcTextSize(state).X) / 2f);
-        ImGui.TextColored(learned ? Green : Gray, state);
+        ImGui.TextColored(learned ? LearnedText : Gray, state);
         TextSize(BodyPx);
 
         // Everything below scrolls if it does not fit; the button stays at the bottom.
@@ -483,7 +530,7 @@ public class KanjiListWindow : Window, IDisposable
         var label = learned ? "Show Furigana" : "Hide Furigana";
         var buttonSize = new Vector2(180f * unit, buttonHeight);
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (width - buttonSize.X) / 2f);
-        if (ImGui.Button(label, buttonSize))
+        if (GoldButton(label, buttonSize))
             Plugin.Known.Set(info.Kanji, !learned);
 
         if (ImGui.IsItemHovered())
@@ -507,7 +554,7 @@ public class KanjiListWindow : Window, IDisposable
     {
         ImGui.Dummy(new Vector2(1f, 8f * unit));
         TextSize(HeadingPx);
-        ImGui.TextUnformatted(text);
+        ImGui.TextColored(Theme.Accent, text);
         TextSize(BodyPx);
         ImGui.Separator();
     }

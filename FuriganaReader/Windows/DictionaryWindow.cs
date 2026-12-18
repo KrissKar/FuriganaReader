@@ -53,6 +53,10 @@ public class DictionaryWindow : Window, IDisposable
 
     public void Dispose() { }
 
+    public override void PreDraw() => Theme.Push();
+
+    public override void PostDraw() => Theme.Pop();
+
     public override void Draw()
     {
         var store = plugin.Furigana.Overrides;

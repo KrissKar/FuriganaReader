@@ -37,6 +37,10 @@ public class DebugWindow : Window, IDisposable
 
     public void Dispose() { }
 
+    public override void PreDraw() => Theme.Push();
+
+    public override void PostDraw() => Theme.Pop();
+
     public override void Draw()
     {
         var furigana = plugin.Furigana;

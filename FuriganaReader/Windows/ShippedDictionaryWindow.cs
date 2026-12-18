@@ -30,6 +30,10 @@ public class ShippedDictionaryWindow : Window
         this.plugin = plugin;
     }
 
+    public override void PreDraw() => Theme.Push();
+
+    public override void PostDraw() => Theme.Pop();
+
     public override void Draw()
     {
         var entries = plugin.Furigana.Overrides.ShippedEntries;

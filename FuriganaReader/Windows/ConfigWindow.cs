@@ -1,186 +1,251 @@
 using System;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface;
 using Dalamud.Interface.Windowing;
 
 namespace FuriganaReader.Windows;
 
-/// <summary>Settings window. Every change is saved right away.</summary>
+/// <summary>
+/// Settings window in the shared look (<see cref="Theme"/>, gold for this plugin): a sidebar on
+/// the left with the plugin's name and one entry per page (furigana, known kanji, readings
+/// dictionary), the chosen page on the right. Fixed size. Every change is saved right away.
+/// </summary>
 public class ConfigWindow : Window, IDisposable
 {
-    // Game icon shown in front of the "Match text color" label. Paste the character between the quotes.
-    private const string MatchColorIcon = " ";
+    private static readonly Vector2 WindowSize = new(620f, 470f);
+    private static readonly string VersionText = "v" + (typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "?");
+    private static readonly string[] Pages = ["Furigana", "Known kanji", "Dictionary"];
+    private static readonly FontAwesomeIcon[] PageIcons = [FontAwesomeIcon.Language, FontAwesomeIcon.GraduationCap, FontAwesomeIcon.BookOpen];
+    private static readonly string[] BoxStyles = ["Game banner", "Simple box"];
+    private static readonly string[] ListStyles = ["Plugin window", "Game window"];
 
     private readonly Plugin plugin;
+    private int page;
     private bool confirmingReset;
 
     public ConfigWindow(Plugin plugin)
-        : base("Furigana Settings###FuriganaSettingsWindow")
+        : base("Furigana Reader###FuriganaSettingsWindow")
     {
-        Size = new Vector2(480, 520);
-        SizeCondition = ImGuiCond.FirstUseEver;
+        Size = WindowSize;
+        SizeCondition = ImGuiCond.Always;
 
         this.plugin = plugin;
     }
 
     public void Dispose() { }
 
+    public override void PreDraw()
+    {
+        Flags = ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        Theme.Push();
+    }
+
+    public override void PostDraw() => Theme.Pop();
+
     public override void Draw()
     {
         var config = plugin.Configuration;
-        var defaults = Configuration.Defaults;
 
-        // Furigana over the game's text.
-        ImGui.TextUnformatted("Main settings");
-        ImGui.SameLine();
-        if (ImGui.SmallButton("Reset section##inline"))
+        DrawSidebar(config);
+
+        ImGui.SameLine(0f, 14f);
+        ImGui.BeginChild("##page", Vector2.Zero, false);
+        switch (page)
+        {
+            case 0: DrawFurigana(config); break;
+            case 1: DrawKnownKanji(config); break;
+            case 2: DrawDictionary(); break;
+        }
+        ImGui.EndChild();
+    }
+
+    /// <summary>The plugin's name and version, the pages, and "Reset all settings" at the bottom.</summary>
+    private void DrawSidebar(Configuration config)
+    {
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.CardBg);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 10f));
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(4f, 4f));
+        ImGui.BeginChild("##nav", new Vector2(170f, 0f), false, ImGuiWindowFlags.AlwaysUseWindowPadding);
+
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 6f);
+        using (Theme.TitleFont?.Push()) ImGui.TextUnformatted("Furigana Reader");
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 6f);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextDim);
+        ImGui.TextUnformatted(VersionText);
+        ImGui.PopStyleColor();
+        ImGui.Dummy(new Vector2(0f, 8f));
+
+        for (var i = 0; i < Pages.Length; i++)
+        {
+            if (Theme.NavItem("##nav" + i, PageIcons[i].ToIconString(), Pages[i], page == i))
+                page = i;
+        }
+
+        // Reset, at the bottom of the sidebar.
+        var bottom = ImGui.GetWindowHeight() - ImGui.GetStyle().WindowPadding.Y - ImGui.GetFrameHeight() - 6f;
+        if (confirmingReset) bottom -= ImGui.GetTextLineHeightWithSpacing() + ImGui.GetFrameHeight();
+        if (ImGui.GetCursorPosY() < bottom) ImGui.SetCursorPosY(bottom);
+        ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 6f);
+        if (!confirmingReset)
+        {
+            if (Theme.Button("Reset all settings"))
+                confirmingReset = true;
+        }
+        else
+        {
+            ImGui.TextColored(new Vector4(1f, 0.8f, 0.4f, 1f), "Reset everything?");
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 6f);
+            ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextDim);
+            ImGui.TextWrapped("Your dictionary stays.");
+            ImGui.PopStyleColor();
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 6f);
+            if (Theme.AccentButton("Reset"))
+            {
+                config.ResetAll();
+                confirmingReset = false;
+            }
+            ImGui.SameLine();
+            if (Theme.Button("Cancel"))
+                confirmingReset = false;
+        }
+
+        ImGui.EndChild();
+        ImGui.PopStyleVar(2);
+        ImGui.PopStyleColor();
+    }
+
+    private void DrawFurigana(Configuration config)
+    {
+        var changed = false;
+
+        if (Theme.SectionTitle("Furigana", "Reset"))
             config.ResetInline();
+        Theme.BeginCard();
 
-        ImGui.Separator();
-
-        var inlineEnabled = config.InlineEnabled;
-        if (ImGui.Checkbox("Enable Furigana", ref inlineEnabled))
+        var enabled = config.InlineEnabled;
+        if (Theme.CompactSwitchRow("Furigana", "Readings over the kanji in the game's text.", ref enabled))
         {
-            config.InlineEnabled = inlineEnabled;
-            config.Save();
+            config.InlineEnabled = enabled;
+            changed = true;
         }
 
-        var matchColors = config.InlineMatchColors;
-        if (SettingsUi.GlowCheckbox(MatchColorIcon + "Match text color", ref matchColors))
+        ImGui.BeginDisabled(!config.InlineEnabled);
+        Theme.ThinSeparator();
+        var match = config.InlineMatchColors;
+        if (Theme.CompactSwitchRow("Match text color", "Same colour and outline as the text.", ref match))
         {
-            config.InlineMatchColors = matchColors;
-            config.Save();
+            config.InlineMatchColors = match;
+            changed = true;
         }
 
+        Theme.ThinSeparator();
         var tooltips = config.FuriganaTooltips;
-        if (ImGui.Checkbox("Furigana Tooltips", ref tooltips))
+        if (Theme.CompactSwitchRow("Tooltips", "Room for furigana in action and item tooltips.", ref tooltips))
         {
             config.FuriganaTooltips = tooltips;
-            config.Save();
+            changed = true;
         }
 
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Adds line spacing to action and item tooltips so the furigana fits.");
-
+        Theme.ThinSeparator();
         var nameplates = config.NameplateFurigana;
-        if (ImGui.Checkbox("Nameplate Furigana", ref nameplates))
+        if (Theme.CompactSwitchRow("Nameplates", "Furigana on the names above characters.", ref nameplates))
         {
             config.NameplateFurigana = nameplates;
-            config.Save();
+            changed = true;
         }
 
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Shows furigana on the names above characters.");
+        Theme.ThinSeparator();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Text size");
+        ImGui.SameLine(ImGui.GetCursorPosX() + 90f);
+        var size = config.InlineMinSize;
+        if (Theme.ValueSlider("##furiganasize", ref size, 6f, 24f, Configuration.Defaults.InlineMinSize, "%.1f", out var committed))
+            config.InlineMinSize = size;
+        if (committed) changed = true;
+        ImGui.EndDisabled();
 
+        Theme.EndCard();
+
+        Theme.SectionTitle("Word meanings");
+        Theme.BeginCard();
         var meanings = config.WordMeanings;
-        if (ImGui.Checkbox("Word meanings on hover", ref meanings))
+        if (Theme.CompactSwitchRow("Word meanings", "English meanings when you hover a word.", ref meanings))
         {
             config.WordMeanings = meanings;
-            config.Save();
+            changed = true;
         }
-
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("Shows the English meanings of a word while the mouse is over it.");
-
-        // Look of the meaning box, only while meanings are on.
-        using (Dalamud.Interface.Utility.Raii.ImRaii.Disabled(!config.WordMeanings))
+        ImGui.BeginDisabled(!config.WordMeanings);
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Box style");
+        ImGui.SameLine(ImGui.GetCursorPosX() + 90f);
+        var boxStyle = config.MeaningBoxStyle;
+        if (Theme.Segmented("##boxstyle", BoxStyles, ref boxStyle))
         {
-            ImGui.Indent();
-            ImGui.TextUnformatted("Box style:");
-            ImGui.SameLine();
-            if (ImGui.RadioButton("Game banner", config.MeaningBoxStyle == 0))
-            {
-                config.MeaningBoxStyle = 0;
-                config.Save();
-            }
-
-            ImGui.SameLine();
-            if (ImGui.RadioButton("Simple box", config.MeaningBoxStyle == 1))
-            {
-                config.MeaningBoxStyle = 1;
-                config.Save();
-            }
-
-            ImGui.Unindent();
+            config.MeaningBoxStyle = boxStyle;
+            changed = true;
         }
+        ImGui.EndDisabled();
+        Theme.EndCard();
 
-        SettingsUi.Slider(config, "Furigana text size",
-            () => config.InlineMinSize, v => config.InlineMinSize = v,
-            6f, 24f, defaults.InlineMinSize);
+        if (changed) config.Save();
+    }
 
-        // Kanji the user already knows.
+    private void DrawKnownKanji(Configuration config)
+    {
+        Theme.SectionTitle("Known kanji");
+        Theme.BeginCard();
+
+        Theme.Label($"Learned: {Plugin.Known.Count} kanji",
+            "Mark the kanji you know. Words made only of learned kanji lose their furigana.");
         ImGui.Spacing();
-        ImGui.TextUnformatted("Known kanji");
-        ImGui.Separator();
-
-        ImGui.TextWrapped("Mark the kanji you know. Words made only of learned kanji lose their furigana.");
-        ImGui.TextUnformatted($"Learned: {Plugin.Known.Count} kanji");
-
-        if (ImGui.Button("Open kanji list"))
+        if (Theme.AccentButton("Open kanji list"))
             plugin.ToggleKanjiListUi();
 
-        ImGui.SameLine();
-        ImGui.TextUnformatted("Style:");
+        Theme.ThinSeparator();
+        ImGui.AlignTextToFramePadding();
+        ImGui.TextUnformatted("Open as");
+        ImGui.SameLine(ImGui.GetCursorPosX() + 90f);
         var style = config.KanjiListStyle;
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Plugin window##kanjistyle", style == 0)) style = 0;
-        ImGui.SameLine();
-        if (ImGui.RadioButton("Game window##kanjistyle", style == 1)) style = 1;
-        if (style != config.KanjiListStyle)
+        if (Theme.Segmented("##kanjistyle", ListStyles, ref style))
         {
             config.KanjiListStyle = style;
             config.Save();
         }
 
-        // Reading overrides.
-        ImGui.Spacing();
-        ImGui.TextUnformatted("Readings dictionary");
-        ImGui.Separator();
-
-        ImGui.TextWrapped("Add your own readings for words the dictionary gets wrong.");
-
-        var store = plugin.Furigana.Overrides;
-        ImGui.TextUnformatted($"Loaded: {store.ShippedCount} shipped, {store.UserCount} yours");
-
-        if (ImGui.Button("View shipped dictionary"))
-            plugin.ToggleShippedDictionaryUi();
-        if (ImGui.IsItemHovered())
-            ImGui.SetTooltip("The words this plugin adds on top of the official dictionaries");
-
-        ImGui.SameLine();
-        if (ImGui.Button("Edit my dictionary"))
-            plugin.ToggleDictionaryUi();
-
-        var problems = store.Problems;
-        for (var i = 0; i < problems.Count && i < 5; i++)
-            ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), problems[i]);
-
-        if (problems.Count > 5)
-            ImGui.TextUnformatted($"...and {problems.Count - 5} more");
-
-        // Reset everything.
-        ImGui.Spacing();
-        ImGui.Separator();
-
-        if (!confirmingReset)
-        {
-            if (ImGui.Button("Reset all settings"))
-                confirmingReset = true;
-        }
-        else
-        {
-            ImGui.TextColored(new Vector4(1f, 0.8f, 0.4f, 1f), "Reset everything? Your dictionary entries stay.");
-            ImGui.SameLine();
-            if (ImGui.Button("Yes, reset"))
-            {
-                config.ResetAll();
-                confirmingReset = false;
-            }
-
-            ImGui.SameLine();
-            if (ImGui.Button("Cancel"))
-                confirmingReset = false;
-        }
+        Theme.EndCard();
     }
 
+    private void DrawDictionary()
+    {
+        Theme.SectionTitle("Readings dictionary");
+        Theme.BeginCard();
+
+        var store = plugin.Furigana.Overrides;
+        Theme.Label($"{store.ShippedCount} shipped, {store.UserCount} yours",
+            "Add your own readings for words the dictionary gets wrong.");
+        ImGui.Spacing();
+
+        if (Theme.AccentButton("Edit my dictionary"))
+            plugin.ToggleDictionaryUi();
+        ImGui.SameLine();
+        if (Theme.Button("View shipped dictionary"))
+            plugin.ToggleShippedDictionaryUi();
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip("The words this plugin adds on top of the official dictionaries.");
+
+        var problems = store.Problems;
+        if (problems.Count > 0)
+        {
+            Theme.ThinSeparator();
+            ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + Theme.CardInnerWidth);
+            for (var i = 0; i < problems.Count && i < 5; i++)
+                ImGui.TextColored(new Vector4(1f, 0.5f, 0.4f, 1f), problems[i]);
+            if (problems.Count > 5)
+                ImGui.TextDisabled($"...and {problems.Count - 5} more");
+            ImGui.PopTextWrapPos();
+        }
+
+        Theme.EndCard();
+    }
 }
