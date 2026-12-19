@@ -6,9 +6,9 @@ particle's name. Draw the whole thing: the pictures, the particle, the arrows an
 - PNG, any size (wider than tall works best; it is fitted to the window, at most 190 px tall).
 - Light lines on a transparent background, so it shows on the dark window. Black on white is
   fine too: it can be converted (the を drawing was made from a black-on-white sketch).
-- Save it here with the particle's romaji as the name. Until a drawing exists, the window
-  shows a dashed box with its file name.
-- After adding drawings, rebuild and reload the plugin.
+- Save it here with the particle's romaji as the name. A particle without a drawing just
+  shows none, so drawings can be added one at a time.
+- After adding drawings, rebuild: they show up within a couple of seconds.
 
 | Particle | File | Example sentence to draw from |
 |---|---|---|

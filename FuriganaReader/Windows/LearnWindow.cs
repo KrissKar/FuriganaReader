@@ -492,7 +492,7 @@ public class LearnWindow : Window, IDisposable
     }
 
     // The particle's drawing (Pictures/particles/<romaji>.png): a whole picture sentence drawn by
-    // hand, shown as it is, fitted to the width. Until it exists, a dashed box names the file.
+    // hand, shown as it is, fitted to the width. Particles without a drawing yet show none.
     private const float DrawingMaxHeight = 190f;
 
     private void DrawDiagram(Particle p, float width)
@@ -501,27 +501,9 @@ public class LearnWindow : Window, IDisposable
         var start = ImGui.GetCursorScreenPos();
         var wrap = Drawing(p.PictureFile);
 
+        // No drawing yet (or still loading): leave the space out, the rest moves up.
         if (wrap == null)
-        {
-            const float height = 90f;
-            var color = ImGui.GetColorU32(Theme.TextDim with { W = 0.5f });
-            var end = start + new Vector2(width, height);
-            for (var x = start.X; x < end.X; x += 10f)
-            {
-                draw.AddLine(new Vector2(x, start.Y), new Vector2(Math.Min(x + 5f, end.X), start.Y), color);
-                draw.AddLine(new Vector2(x, end.Y), new Vector2(Math.Min(x + 5f, end.X), end.Y), color);
-            }
-            for (var y = start.Y; y < end.Y; y += 10f)
-            {
-                draw.AddLine(new Vector2(start.X, y), new Vector2(start.X, Math.Min(y + 5f, end.Y)), color);
-                draw.AddLine(new Vector2(end.X, y), new Vector2(end.X, Math.Min(y + 5f, end.Y)), color);
-            }
-            var text = "Pictures/particles/" + p.PictureFile;
-            var size = ImGui.CalcTextSize(text);
-            draw.AddText(start + (new Vector2(width, height) - size) / 2f, ImGui.GetColorU32(Theme.TextDim), text);
-            ImGui.Dummy(new Vector2(width, height + 8f));
             return;
-        }
 
         var scale = Math.Min(width / wrap.Width, DrawingMaxHeight / wrap.Height);
         var drawn = new Vector2(wrap.Width, wrap.Height) * scale;
