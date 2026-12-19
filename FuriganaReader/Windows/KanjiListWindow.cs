@@ -174,8 +174,12 @@ public class KanjiListWindow : Window, IDisposable
         TextSize(BodyPx);
         ImGui.Separator();
 
+        // The left side keeps exactly the width it has without the panel, so opening a kanji does
+        // not make the list grow; the panel gets the rest.
         var avail = ImGui.GetContentRegionAvail();
-        var leftWidth = selected != null ? avail.X * LeftWidth / (LeftWidth + RightWidth) : avail.X;
+        var leftWidth = selected != null
+            ? Math.Min(avail.X, LeftWidth * unit - 2f * ImGui.GetStyle().WindowPadding.X)
+            : avail.X;
 
         using (var left = ImRaii.Child("KanjiLeft", new Vector2(leftWidth, 0f), false))
         {
@@ -377,7 +381,9 @@ public class KanjiListWindow : Window, IDisposable
         // The tiles scroll; the button to mark the whole level stays below them.
         TextSize(BodyPx);
         var bottom = query.Length > 0 ? 0f : 36f * unit + ImGui.GetStyle().ItemSpacing.Y + 8f * unit;
-        using (var tiles = ImRaii.Child("KanjiTiles", new Vector2(0f, -bottom), false))
+        // The scrollbar's track is always there: if it came and went, the tiles would change size
+        // with it, and a list right at the edge would flicker between the two every frame.
+        using (var tiles = ImRaii.Child("KanjiTiles", new Vector2(0f, -bottom), false, ImGuiWindowFlags.AlwaysVerticalScrollbar))
         {
             if (tiles.Success)
             {
@@ -399,7 +405,7 @@ public class KanjiListWindow : Window, IDisposable
         }
 
         var gap = 8f * unit;
-        var width = ImGui.GetContentRegionAvail().X - ImGui.GetStyle().ScrollbarSize;
+        var width = ImGui.GetContentRegionAvail().X;   // already without the (always shown) scrollbar
         var tile = MathF.Floor(Math.Max(16f, (width - gap * (Columns - 1)) / Columns));
         var drawList = ImGui.GetWindowDrawList();
         var rounding = tile * 0.18f;

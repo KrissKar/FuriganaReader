@@ -1,4 +1,5 @@
 using System;
+using FuriganaReader.Core;
 using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
@@ -14,7 +15,7 @@ namespace FuriganaReader.Windows;
 public class ConfigWindow : Window, IDisposable
 {
     private static readonly Vector2 WindowSize = new(620f, 470f);
-    private static readonly string VersionText = "v" + (typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "?");
+    private static readonly string VersionText = "v" + Changelog.Display(Changelog.Current);
     private static readonly string[] Pages = ["Furigana", "Learn", "Dictionary"];
     private static readonly FontAwesomeIcon[] PageIcons = [FontAwesomeIcon.Language, FontAwesomeIcon.GraduationCap, FontAwesomeIcon.BookOpen];
     private static readonly string[] BoxStyles = ["Game banner", "Simple box"];

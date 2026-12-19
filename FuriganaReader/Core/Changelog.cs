@@ -15,6 +15,11 @@ public static class Changelog
 {
     public static readonly ChangelogEntry[] Entries =
     [
+        new(new Version(0, 9, 5), "Kanji list fixes",
+        [
+            "Kanji list (plugin window): fixed the window flickering with a scrollbar at some sizes.",
+            "Kanji list (plugin window): the kanji no longer grow when one is opened.",
+        ]),
         new(new Version(0, 9, 4), "Particles",
         [
             "Learn: a new Particles section with the 15 most common particles (は, が, を, に, で and more), each with what it does and example sentences. Open it from the Learn page in settings.",
@@ -34,15 +39,19 @@ public static class Changelog
         ]),
     ];
 
-    /// <summary>The plugin's version, as three parts (0.9.4).</summary>
+    /// <summary>The plugin's version, all four parts (0.9.4.0, or 0.9.4.1 for a hotfix).</summary>
     public static Version Current
     {
         get
         {
-            var v = typeof(Plugin).Assembly.GetName().Version ?? new Version(0, 0, 0);
-            return new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+            var v = typeof(Plugin).Assembly.GetName().Version ?? new Version(0, 0, 0, 0);
+            return new Version(v.Major, v.Minor, Math.Max(0, v.Build), Math.Max(0, v.Revision));
         }
     }
+
+    /// <summary>A version as shown to players: 0.9.4, or 0.9.4.1 for a hotfix.</summary>
+    public static string Display(Version v) =>
+        v.Revision > 0 ? $"{v.Major}.{v.Minor}.{v.Build}.{v.Revision}" : $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}";
 
     /// <summary>The entries newer than <paramref name="lastSeen"/>, up to the running version.</summary>
     public static IEnumerable<ChangelogEntry> Since(Version? lastSeen) =>

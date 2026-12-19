@@ -147,7 +147,7 @@ public class ChangelogWindow : Window, IDisposable
             y += ImGui.GetTextLineHeight() + 6f;
         }
 
-        var version = "v" + Changelog.Current;
+        var version = "v" + Changelog.Display(Changelog.Current);
         var versionSize = ImGui.CalcTextSize(version);
         var pillEnd = new Vector2(x + versionSize.X + 20f, y + versionSize.Y + 6f);
         draw.AddRectFilled(new Vector2(x, y), pillEnd, ImGui.GetColorU32(Theme.Accent), (pillEnd.Y - y) / 2f);
@@ -159,7 +159,7 @@ public class ChangelogWindow : Window, IDisposable
     private static void DrawEntry(ChangelogEntry entry)
     {
         var draw = ImGui.GetWindowDrawList();
-        ImGui.TextColored(Theme.Accent, "v" + entry.Version);
+        ImGui.TextColored(Theme.Accent, "v" + Changelog.Display(entry.Version));
         ImGui.SameLine(0f, 10f);
         using (Theme.TitleFont?.Push()) ImGui.TextUnformatted(entry.Title);
         ImGui.Dummy(new Vector2(0f, 2f));
