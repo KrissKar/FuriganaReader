@@ -8,14 +8,14 @@ namespace FuriganaReader.Windows;
 
 /// <summary>
 /// Settings window in the shared look (<see cref="Theme"/>, gold for this plugin): a sidebar on
-/// the left with the plugin's name and one entry per page (furigana, known kanji, readings
+/// the left with the plugin's name and one entry per page (furigana, learning, readings
 /// dictionary), the chosen page on the right. Fixed size. Every change is saved right away.
 /// </summary>
 public class ConfigWindow : Window, IDisposable
 {
     private static readonly Vector2 WindowSize = new(620f, 470f);
     private static readonly string VersionText = "v" + (typeof(Plugin).Assembly.GetName().Version?.ToString(3) ?? "?");
-    private static readonly string[] Pages = ["Furigana", "Known kanji", "Dictionary"];
+    private static readonly string[] Pages = ["Furigana", "Learn", "Dictionary"];
     private static readonly FontAwesomeIcon[] PageIcons = [FontAwesomeIcon.Language, FontAwesomeIcon.GraduationCap, FontAwesomeIcon.BookOpen];
     private static readonly string[] BoxStyles = ["Game banner", "Simple box"];
     private static readonly string[] ListStyles = ["Plugin window", "Game window"];
@@ -54,7 +54,7 @@ public class ConfigWindow : Window, IDisposable
         switch (page)
         {
             case 0: DrawFurigana(config); break;
-            case 1: DrawKnownKanji(config); break;
+            case 1: DrawLearn(config); break;
             case 2: DrawDictionary(); break;
         }
         ImGui.EndChild();
@@ -191,8 +191,17 @@ public class ConfigWindow : Window, IDisposable
         if (changed) config.Save();
     }
 
-    private void DrawKnownKanji(Configuration config)
+    private void DrawLearn(Configuration config)
     {
+        Theme.SectionTitle("Kana");
+        Theme.BeginCard();
+        Theme.Label("Hiragana and katakana",
+            "Charts of both alphabets with romaji, notes on how each one is read and example words. The place to start.");
+        ImGui.Spacing();
+        if (Theme.AccentButton("Open kana charts"))
+            plugin.ToggleLearnUi();
+        Theme.EndCard();
+
         Theme.SectionTitle("Known kanji");
         Theme.BeginCard();
 

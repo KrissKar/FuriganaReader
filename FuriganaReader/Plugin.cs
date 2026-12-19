@@ -49,6 +49,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     /// <summary>The Kanji List as a plugin (ImGui) window, the other style.</summary>
     private KanjiListWindow KanjiListWindow { get; init; }
+    private LearnWindow LearnWindow { get; init; }
 
     /// <summary>Renders the big kanji of the Kanji List into textures.</summary>
     public BigKanjiTextures BigKanji { get; } = new();
@@ -80,16 +81,18 @@ public sealed class Plugin : IAsyncDalamudPlugin
         DictionaryWindow = new DictionaryWindow(this);
         ShippedDictionaryWindow = new ShippedDictionaryWindow(this);
         KanjiListWindow = new KanjiListWindow(this);
+        LearnWindow = new LearnWindow(this);
 
         WindowSystem.AddWindow(ConfigWindow);
         WindowSystem.AddWindow(DebugWindow);
         WindowSystem.AddWindow(DictionaryWindow);
         WindowSystem.AddWindow(ShippedDictionaryWindow);
         WindowSystem.AddWindow(KanjiListWindow);
+        WindowSystem.AddWindow(LearnWindow);
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open the furigana settings. /furigana kanji opens the Kanji List, /furigana debug the Debug Menu."
+            HelpMessage = "Open the furigana settings. /furigana learn opens the kana charts, /furigana kanji the Kanji List, /furigana debug the Debug Menu."
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
@@ -140,6 +143,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         DictionaryWindow.Dispose();
         BigKanji.Dispose();
         KanjiListWindow.Dispose();
+        LearnWindow.Dispose();
 
         Capture.Dispose();
         Nameplates.Dispose();
@@ -158,6 +162,10 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 break;
             case "kanji":
                 ToggleKanjiListUi();
+                break;
+            case "learn":
+            case "kana":
+                LearnWindow.Toggle();
                 break;
             default:
                 ConfigWindow.Toggle();
@@ -212,6 +220,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public void ToggleDebugUi() => DebugWindow.Toggle();
     public void ToggleDictionaryUi() => DictionaryWindow.Toggle();
     public void ToggleShippedDictionaryUi() => ShippedDictionaryWindow.Toggle();
+    public void ToggleLearnUi() => LearnWindow.Toggle();
     // Opens the Kanji List in the chosen style, closing the other one. Native windows must be opened
     // and closed on the game's main thread.
     public void ToggleKanjiListUi()

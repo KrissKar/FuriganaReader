@@ -363,6 +363,58 @@ public static class Theme
         return changed;
     }
 
+    /// <summary>
+    /// A larger segmented control whose options each have an icon in front of their name (for
+    /// switching between the main views of a window). Returns true when the choice changed.
+    /// </summary>
+    public static bool IconSegmented(string id, string[] icons, string[] options, ref int selected)
+    {
+        var changed = false;
+        var draw = ImGui.GetWindowDrawList();
+        var height = ImGui.GetFrameHeight() + 10f;
+        var start = ImGui.GetCursorScreenPos();
+
+        var iconSizes = new Vector2[options.Length];
+        using (IconFont?.Push())
+            for (var i = 0; i < options.Length; i++) iconSizes[i] = ImGui.CalcTextSize(icons[i]);
+
+        var widths = new float[options.Length];
+        var total = 0f;
+        for (var i = 0; i < options.Length; i++)
+        {
+            widths[i] = iconSizes[i].X + 8f + ImGui.CalcTextSize(options[i]).X + 36f;
+            total += widths[i];
+        }
+        draw.AddRectFilled(start, start + new Vector2(total + 6f, height), ImGui.GetColorU32(Frame), height * 0.5f);
+
+        var x = start.X + 3f;
+        for (var i = 0; i < options.Length; i++)
+        {
+            ImGui.SetCursorScreenPos(new Vector2(x, start.Y));
+            if (ImGui.InvisibleButton(id + i, new Vector2(widths[i], height)) && selected != i)
+            {
+                selected = i;
+                changed = true;
+            }
+            var hovered = ImGui.IsItemHovered();
+            var min = new Vector2(x, start.Y + 3f);
+            var max = new Vector2(x + widths[i], start.Y + height - 3f);
+            if (selected == i) draw.AddRectFilled(min, max, ImGui.GetColorU32(Accent), (height - 6f) * 0.5f);
+            else if (hovered) draw.AddRectFilled(min, max, ImGui.GetColorU32(FrameHover), (height - 6f) * 0.5f);
+
+            var color = ImGui.GetColorU32(selected == i ? AccentText : hovered ? Text : TextDim);
+            var textSize = ImGui.CalcTextSize(options[i]);
+            var contentX = x + 18f;
+            using (IconFont?.Push())
+                draw.AddText(new Vector2(contentX, start.Y + (height - iconSizes[i].Y) * 0.5f), color, icons[i]);
+            draw.AddText(new Vector2(contentX + iconSizes[i].X + 8f, start.Y + (height - textSize.Y) * 0.5f), color, options[i]);
+            x += widths[i];
+        }
+        ImGui.SetCursorScreenPos(start);
+        ImGui.Dummy(new Vector2(total + 6f, height));
+        return changed;
+    }
+
     /// <summary>A rounded button in the accent colour, for the main action of a card.</summary>
     public static bool AccentButton(string label)
     {
