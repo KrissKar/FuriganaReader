@@ -416,14 +416,17 @@ public static class Theme
     }
 
     /// <summary>A rounded button in the accent colour, for the main action of a card.</summary>
-    public static bool AccentButton(string label)
+    public static bool AccentButton(string label) => AccentButton(label, 0f);
+
+    /// <summary>The accent button at a set width (0: fits its label), so buttons in a column line up.</summary>
+    public static bool AccentButton(string label, float width)
     {
         ImGui.PushStyleColor(ImGuiCol.Button, Accent);
         ImGui.PushStyleColor(ImGuiCol.ButtonHovered, AccentHover);
         ImGui.PushStyleColor(ImGuiCol.ButtonActive, AccentDark);
         ImGui.PushStyleColor(ImGuiCol.Text, AccentText);
         ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(12f, 5f));
-        var clicked = ImGui.Button(label);
+        var clicked = ImGui.Button(label, new Vector2(width, 0f));
         ImGui.PopStyleVar();
         ImGui.PopStyleColor(4);
         return clicked;

@@ -50,6 +50,9 @@ public class Configuration : IPluginConfiguration
     /// <summary>Size of the Kanji List window: everything in it is drawn this many times larger.</summary>
     public float KanjiWindowZoom { get; set; } = 1f;
 
+    /// <summary>The last version whose "What's new" the player has seen (empty: from before the window existed).</summary>
+    public string LastSeenChangelog { get; set; } = string.Empty;
+
 
 
     /// <summary>Debug: log how the game measured each piece of text (see /xllog).</summary>

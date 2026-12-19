@@ -1,0 +1,50 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace FuriganaReader.Core;
+
+/// <summary>One release: its version and what changed, newest first in <see cref="Changelog.Entries"/>.</summary>
+public sealed record ChangelogEntry(Version Version, string Title, string[] Changes);
+
+/// <summary>
+/// What changed in each release, for the "What's new" window. Add an entry at the top for every
+/// release; the window shows the entries newer than the version the player last saw.
+/// </summary>
+public static class Changelog
+{
+    public static readonly ChangelogEntry[] Entries =
+    [
+        new(new Version(0, 9, 4), "Particles",
+        [
+            "Learn: a new Particles section with the 15 most common particles (は, が, を, に, で and more), each with what it does and example sentences. Open it from the Learn page in settings.",
+            "Every example is broken into its pieces, the particle picked out in gold, so you can see how the sentence is put together.",
+            "This \"What's new\" window, shown once after each update. Open it again from the version under the plugin's name in settings.",
+        ]),
+        new(new Version(0, 9, 3), "Kana charts",
+        [
+            "Learn: hiragana and katakana charts (gojūon, dakuten and yōon), laid out the Japanese way, top to bottom and right to left.",
+            "Click a kana to see it large, how it is read and an example word. Hide the romaji to test yourself.",
+            "The Known kanji page in settings is now Learn.",
+        ]),
+        new(new Version(0, 9, 2), "New look",
+        [
+            "A new gold look for the settings, with the pages in a sidebar.",
+            "The kanji list (plugin window) matches it.",
+        ]),
+    ];
+
+    /// <summary>The plugin's version, as three parts (0.9.4).</summary>
+    public static Version Current
+    {
+        get
+        {
+            var v = typeof(Plugin).Assembly.GetName().Version ?? new Version(0, 0, 0);
+            return new Version(v.Major, v.Minor, Math.Max(0, v.Build));
+        }
+    }
+
+    /// <summary>The entries newer than <paramref name="lastSeen"/>, up to the running version.</summary>
+    public static IEnumerable<ChangelogEntry> Since(Version? lastSeen) =>
+        Entries.Where(e => e.Version <= Current && (lastSeen == null || e.Version > lastSeen));
+}

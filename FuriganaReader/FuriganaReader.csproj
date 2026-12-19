@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
     <PropertyGroup>
-        <Version>0.9.3.0</Version>
+        <Version>0.9.4.0</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
         <Author>KrissKar</Author>
@@ -17,6 +17,10 @@
     <ItemGroup>
         <!-- The plugin's icon in the installer (512x512 PNG). -->
         <Content Include="images\icon.png" Condition="Exists('images\icon.png')">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
+        <!-- Pictures for the particle diagrams (Pictures/particles/<name>.png). -->
+        <Content Include="Pictures\**\*.png">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <Content Include="Overrides.default.txt">

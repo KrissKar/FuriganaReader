@@ -50,6 +50,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
     /// <summary>The Kanji List as a plugin (ImGui) window, the other style.</summary>
     private KanjiListWindow KanjiListWindow { get; init; }
     private LearnWindow LearnWindow { get; init; }
+    private LearnWindow ParticlesWindow { get; init; }
+    private ChangelogWindow ChangelogWindow { get; init; }
 
     /// <summary>Renders the big kanji of the Kanji List into textures.</summary>
     public BigKanjiTextures BigKanji { get; } = new();
@@ -64,7 +66,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public Plugin()
     {
         MigrateFromSamplePlugin();
-        Configuration = PluginInterface.GetPluginConfig() as Configuration ?? new Configuration();
+        var savedConfig = PluginInterface.GetPluginConfig() as Configuration;
+        Configuration = savedConfig ?? new Configuration();
 
         Known = new KnownKanji(Configuration);
 
@@ -82,6 +85,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
         ShippedDictionaryWindow = new ShippedDictionaryWindow(this);
         KanjiListWindow = new KanjiListWindow(this);
         LearnWindow = new LearnWindow(this);
+        ParticlesWindow = new LearnWindow(this, particles: true);
+        ChangelogWindow = new ChangelogWindow(this);
 
         WindowSystem.AddWindow(ConfigWindow);
         WindowSystem.AddWindow(DebugWindow);
@@ -89,10 +94,23 @@ public sealed class Plugin : IAsyncDalamudPlugin
         WindowSystem.AddWindow(ShippedDictionaryWindow);
         WindowSystem.AddWindow(KanjiListWindow);
         WindowSystem.AddWindow(LearnWindow);
+        WindowSystem.AddWindow(ParticlesWindow);
+        WindowSystem.AddWindow(ChangelogWindow);
+
+        // "What's new" after an update. A fresh install has nothing to catch up on.
+        if (savedConfig == null)
+        {
+            Configuration.LastSeenChangelog = Changelog.Current.ToString();
+            Configuration.Save();
+        }
+        else
+        {
+            ChangelogWindow.OpenNew(Version.TryParse(Configuration.LastSeenChangelog, out var seen) ? seen : null);
+        }
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open the furigana settings. /furigana learn opens the kana charts, /furigana kanji the Kanji List, /furigana debug the Debug Menu."
+            HelpMessage = "Open the furigana settings. /furigana kana opens the kana charts, /furigana particles the particles, /furigana kanji the Kanji List, /furigana news what's new, /furigana debug the Debug Menu."
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
@@ -144,6 +162,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
         BigKanji.Dispose();
         KanjiListWindow.Dispose();
         LearnWindow.Dispose();
+        ParticlesWindow.Dispose();
+        ChangelogWindow.Dispose();
 
         Capture.Dispose();
         Nameplates.Dispose();
@@ -166,6 +186,13 @@ public sealed class Plugin : IAsyncDalamudPlugin
             case "learn":
             case "kana":
                 LearnWindow.Toggle();
+                break;
+            case "particles":
+                ParticlesWindow.Toggle();
+                break;
+            case "news":
+            case "changelog":
+                ShowChangelog();
                 break;
             default:
                 ConfigWindow.Toggle();
@@ -221,6 +248,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public void ToggleDictionaryUi() => DictionaryWindow.Toggle();
     public void ToggleShippedDictionaryUi() => ShippedDictionaryWindow.Toggle();
     public void ToggleLearnUi() => LearnWindow.Toggle();
+    public void ToggleParticlesUi() => ParticlesWindow.Toggle();
+    public void ShowChangelog() => ChangelogWindow.OpenAll();
     // Opens the Kanji List in the chosen style, closing the other one. Native windows must be opened
     // and closed on the game's main thread.
     public void ToggleKanjiListUi()

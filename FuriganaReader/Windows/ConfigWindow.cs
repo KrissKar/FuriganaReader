@@ -70,10 +70,15 @@ public class ConfigWindow : Window, IDisposable
 
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 6f);
         using (Theme.TitleFont?.Push()) ImGui.TextUnformatted("Furigana Reader");
+        // The version, a link to "What's new".
         ImGui.SetCursorPosX(ImGui.GetCursorPosX() + 6f);
-        ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextDim);
-        ImGui.TextUnformatted(VersionText);
-        ImGui.PopStyleColor();
+        var versionLink = VersionText + "  ·  What's new";
+        var linkPos = ImGui.GetCursorScreenPos();
+        if (ImGui.InvisibleButton("##whatsnew", ImGui.CalcTextSize(versionLink)))
+            plugin.ShowChangelog();
+        var linkHovered = ImGui.IsItemHovered();
+        if (linkHovered) ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        ImGui.GetWindowDrawList().AddText(linkPos, ImGui.GetColorU32(linkHovered ? Theme.AccentHover : Theme.TextDim), versionLink);
         ImGui.Dummy(new Vector2(0f, 8f));
 
         for (var i = 0; i < Pages.Length; i++)
@@ -193,23 +198,20 @@ public class ConfigWindow : Window, IDisposable
 
     private void DrawLearn(Configuration config)
     {
-        Theme.SectionTitle("Kana");
+        Theme.SectionTitle("Learn");
         Theme.BeginCard();
-        Theme.Label("Hiragana and katakana",
-            "Charts of both alphabets with romaji, notes on how each one is read and example words. The place to start.");
-        ImGui.Spacing();
-        if (Theme.AccentButton("Open kana charts"))
-            plugin.ToggleLearnUi();
+        LearnRow("##kana", "Kana", "Hiragana and katakana charts with romaji, notes and example words. The place to start.",
+            plugin.ToggleLearnUi);
+        Theme.ThinSeparator();
+        LearnRow("##particles", "Particles", "The small words that show each word's job, with example sentences broken into pieces.",
+            plugin.ToggleParticlesUi);
         Theme.EndCard();
 
         Theme.SectionTitle("Known kanji");
         Theme.BeginCard();
-
-        Theme.Label($"Learned: {Plugin.Known.Count} kanji",
-            "Mark the kanji you know. Words made only of learned kanji lose their furigana.");
-        ImGui.Spacing();
-        if (Theme.AccentButton("Open kanji list"))
-            plugin.ToggleKanjiListUi();
+        LearnRow("##kanjilist", $"Kanji list  ·  {Plugin.Known.Count} learned",
+            "Mark the kanji you know. Words made only of learned kanji lose their furigana.",
+            plugin.ToggleKanjiListUi);
 
         Theme.ThinSeparator();
         ImGui.AlignTextToFramePadding();
@@ -223,6 +225,32 @@ public class ConfigWindow : Window, IDisposable
         }
 
         Theme.EndCard();
+    }
+
+    // A row of the Learn page: its name, centred on an "Open" button at the right edge (the same
+    // width in every row, so they line up), and a description under both.
+    private static void LearnRow(string id, string title, string description, Action open)
+    {
+        const float buttonWidth = 76f;
+        var x = ImGui.GetCursorPosX();
+        var y = ImGui.GetCursorPosY();
+        var buttonHeight = ImGui.GetTextLineHeight() + 10f;
+
+        ImGui.SetCursorPos(new Vector2(x + Theme.CardInnerWidth - buttonWidth, y));
+        if (Theme.AccentButton("Open" + id, buttonWidth)) open();
+
+        using (Theme.TitleFont?.Push())
+        {
+            ImGui.SetCursorPos(new Vector2(x, y + (buttonHeight - ImGui.GetTextLineHeight()) / 2f));
+            ImGui.TextUnformatted(title);
+        }
+
+        ImGui.SetCursorPos(new Vector2(x, y + buttonHeight + 4f));
+        ImGui.PushTextWrapPos(x + Theme.CardInnerWidth - buttonWidth - 16f);
+        ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextDim);
+        ImGui.TextWrapped(description);
+        ImGui.PopStyleColor();
+        ImGui.PopTextWrapPos();
     }
 
     private void DrawDictionary()
