@@ -60,6 +60,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
     /// <summary>The kanji the user has learned (see the Kanji List window).</summary>
     public static KnownKanji Known { get; private set; } = null!;
 
+    /// <summary>The vocabulary words the user has learned (see the Vocabulary window).</summary>
+    public static KnownWords KnownWords { get; private set; } = null!;
+
     /// <summary>The JLPT kanji lists, loaded the first time the Kanji List window opens.</summary>
     public KanjiData Kanji { get; } = new();
     public WordList Words { get; } = new();
@@ -72,6 +75,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         Configuration = savedConfig ?? new Configuration();
 
         Known = new KnownKanji(Configuration);
+        KnownWords = new KnownWords(Configuration);
 
         // Loads the override files and starts loading the dictionary in the background.
         Furigana = new FuriganaService();
@@ -274,6 +278,22 @@ public sealed class Plugin : IAsyncDalamudPlugin
         {
             Framework.RunOnFrameworkThread(() => { if (KanjiList?.IsOpen == true) KanjiList.Close(); });
             KanjiListWindow.Toggle();
+        }
+    }
+
+    /// <summary>Opens the Kanji List, in the chosen style, on one kanji: its level, with its panel open.</summary>
+    public void ShowKanji(char kanji)
+    {
+        if (Kanji.Find(kanji) is not { } info) return;
+        if (Configuration.KanjiListStyle == 1)
+        {
+            KanjiListWindow.IsOpen = false;
+            Framework.RunOnFrameworkThread(() => KanjiList?.ShowKanji(info));
+        }
+        else
+        {
+            Framework.RunOnFrameworkThread(() => { if (KanjiList?.IsOpen == true) KanjiList.Close(); });
+            KanjiListWindow.Show(info);
         }
     }
 }

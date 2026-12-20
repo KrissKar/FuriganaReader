@@ -75,6 +75,7 @@ public class KanjiListWindow : Window, IDisposable
     private KanjiInfo? selected;
     private KanjiInfo? nextSelected;
     private bool selectionChanged;
+    private bool scrollToSelected;
     private char shownKanji;
     private Vector2 lastBase;
     private bool zoomDirty;
@@ -102,6 +103,18 @@ public class KanjiListWindow : Window, IDisposable
         bigFonts.Clear();
         bigAtlases.Clear();
         uiAtlas.Dispose();
+    }
+
+    /// <summary>Opens the window on one kanji: its level, with its panel open and its tile in view.</summary>
+    public void Show(KanjiInfo info)
+    {
+        level = info.Level;
+        search = string.Empty;
+        nextSelected = info;
+        selectionChanged = true;
+        scrollToSelected = true;
+        IsOpen = true;
+        BringToFront();
     }
 
     public override void OnOpen()
@@ -415,6 +428,12 @@ public class KanjiListWindow : Window, IDisposable
                 // window is resized before anything is laid out for the new width.
                 nextSelected = selected == info ? null : info;
                 selectionChanged = true;
+            }
+
+            if (scrollToSelected && selected == info)
+            {
+                ImGui.SetScrollHereY(0.3f);
+                scrollToSelected = false;
             }
 
             var hovered = ImGui.IsItemHovered();

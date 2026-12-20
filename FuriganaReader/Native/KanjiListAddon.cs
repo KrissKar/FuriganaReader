@@ -115,6 +115,27 @@ public sealed unsafe class KanjiListAddon : NativeAddon
                 row.Refresh(); // moves the highlight
     }
 
+    /// <summary>
+    /// Shows one kanji: switches to its level and opens its panel, opening the window if needed.
+    /// Must run on the game's main thread.
+    /// </summary>
+    public void ShowKanji(KanjiInfo info)
+    {
+        level = info.Level;
+        search = string.Empty;
+        selected = info;
+        if (list == null)
+        {
+            Open(); // OnSetup lays out the level and the panel
+            return;
+        }
+
+        searchInput?.SetValueSilent(string.Empty);
+        SetWindowSize(WindowSizeFor(true));
+        RefreshList(resetScroll: true);
+        UpdatePanel();
+    }
+
     protected override void OnSetup(AtkUnitBase* addon, Span<AtkValue> atkValueSpan)
     {
         plugin.Kanji.EnsureLoading();

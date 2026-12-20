@@ -16,7 +16,13 @@ public sealed record WordInfo(
     /// first sense (the word list puts the sense the JLPT lists teach first). The other senses are
     /// kept for searching in English.
     /// </summary>
-    public string Meaning => Senses.Length == 0 ? string.Empty : Senses[0].Split("; ")[0];
+    public string Meaning { get; } = Senses.Length == 0 ? string.Empty : Senses[0].Split("; ")[0];
+
+    /// <summary>The word as saved when learned: its kana, and its kanji after a | if it has one.</summary>
+    public string Key { get; } = Kanji.Length > 0 ? Kana + "|" + Kanji : Kana;
+
+    /// <summary>The kanji spelling's characters, each as a string, to draw them one at a time.</summary>
+    public string[] KanjiChars { get; } = Kanji.Select(c => c.ToString()).ToArray();
 
     /// <summary>The word in hiragana, for sorting in kana order (あいうえお).</summary>
     public string SortKana { get; } = Core.Kana.ToHiragana(Kana);

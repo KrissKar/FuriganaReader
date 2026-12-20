@@ -20,6 +20,9 @@ public static class Changelog
             "Learn: a new Vocabulary section with the JLPT words, N5 to N1 (about 8,000 words), written in kana first so you can learn words before their kanji.",
             "Each word shows its romaji, its kanji spelling, what kind of word it is and its main meaning. Hide the romaji or the kanji to test yourself.",
             "Search in kana, romaji or English, filter by type (nouns, verbs, adjectives, adverbs, expressions, counters and more), and sort in kana order or by level. Numbers list in counting order.",
+            "Right-click a word to mark it as learned. Each level shows how many of its words you know, \"Hide learned\" hides them, and Ctrl-click marks a whole level.",
+            "Click a kanji in a word's spelling to open it in the Kanji List.",
+            "Smaller download: the plugin's data is packed tighter, so the plugin and its updates are about 30% smaller.",
         ]),
         new(new Version(0, 9, 5), "Kanji list fixes",
         [

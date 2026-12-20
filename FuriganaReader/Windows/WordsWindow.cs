@@ -13,6 +13,8 @@ namespace FuriganaReader.Windows;
 /// The Vocabulary window (in the Learn section): the JLPT vocabulary written in kana first, so words can be learned before
 /// their kanji. Levels and a search on the left; on the right the words, each with its romaji,
 /// its kanji spelling (can be hidden), its kind and its main meaning. Only the rows on screen are drawn.
+/// Right-clicking a word marks it as learned; clicking a kanji in its spelling opens that kanji in
+/// the Kanji List.
 /// </summary>
 public class WordsWindow : Window, IDisposable
 {
@@ -34,18 +36,28 @@ public class WordsWindow : Window, IDisposable
     private string search = string.Empty;
     private bool showRomaji = true;
     private bool showKanji = true;
+    private bool hideLearned;
+
+    // Learned words per level (index 0: all levels) and the labels drawn for them ("40/711"),
+    // counted again only when the learned words change.
+    private readonly int[] learnedCounts = new int[6];
+    private readonly string[] levelCountLabels = new string[6];
+    private int countedVersion = -1;
 
     // The list shown, rebuilt only when what it depends on changes.
     private List<WordInfo> shown = new();
     private List<WordInfo> source = new();          // the level or search results, before the category
     private (int Level, string Category, int Adjectives, int Sort, string Search) shownFor = (-1, "?", 0, 0, string.Empty);
+    private int shownLearnedVersion = -1;            // with learned words hidden: the learned words the list was built for
     private bool scrollToTop;
     private readonly List<(string Name, string Label)> chips = new();
     private List<WordInfo>? chipsFor;                 // the source the chips were counted for
 
     private static readonly Vector2 PanelPadding = new(14f, 12f);
     private static readonly int[] LevelOrder = [0, 5, 4, 3, 2, 1];
-    private static readonly (string Label, string Id)[] HeaderSwitches = [("Romaji", "##wordromaji"), ("Kanji", "##wordkanji")];
+    private static readonly string[] LevelNames = ["All levels", "JLPT N1", "JLPT N2", "JLPT N3", "JLPT N4", "JLPT N5"];
+    private static readonly (string Label, string Id)[] HeaderSwitches =
+        [("Romaji", "##wordromaji"), ("Kanji", "##wordkanji"), ("Hide learned", "##wordhide")];   // right to left
 
     public WordsWindow(Plugin plugin)
         : base("Vocabulary###FuriganaWordsWindow")
@@ -58,7 +70,11 @@ public class WordsWindow : Window, IDisposable
 
     public void Dispose() => atlas.Dispose();
 
-    public override void OnOpen() => plugin.Words.EnsureLoading();
+    public override void OnOpen()
+    {
+        plugin.Words.EnsureLoading();
+        plugin.Kanji.EnsureLoading();   // to open a word's kanji in the Kanji List
+    }
 
     public override void PreDraw()
     {
@@ -108,12 +124,13 @@ public class WordsWindow : Window, IDisposable
 
         var switchWidth = ImGui.GetFrameHeight() * 1.8f;
         var x = startX + width;
-        foreach (var (label, id) in HeaderSwitches)
+        for (var i = 0; i < HeaderSwitches.Length; i++)
         {
+            var (label, id) = HeaderSwitches[i];
             x -= switchWidth;
             ImGui.SetCursorPos(new Vector2(x, startY + (rowHeight - ImGui.GetFrameHeight()) / 2f));
-            if (id == "##wordromaji") Theme.Switch(id, ref showRomaji);
-            else Theme.Switch(id, ref showKanji);
+            ref var value = ref i == 0 ? ref showRomaji : ref i == 1 ? ref showKanji : ref hideLearned;
+            Theme.Switch(id, ref value);
             x -= 8f + ImGui.CalcTextSize(label).X;
             ImGui.SetCursorPos(new Vector2(x, startY + (rowHeight - ImGui.GetTextLineHeight()) / 2f));
             ImGui.TextColored(Theme.TextDim, label);
@@ -121,7 +138,7 @@ public class WordsWindow : Window, IDisposable
         }
 
         ImGui.SetCursorPos(new Vector2(startX, startY + rowHeight + 4f));
-        ImGui.TextColored(Theme.TextDim, "Japanese words by JLPT level, written in kana first, so you can learn them before their kanji.");
+        ImGui.TextColored(Theme.TextDim, "Words by JLPT level, in kana first. Right-click a word to mark it as learned; click a kanji to open it in the Kanji List.");
         ImGui.Dummy(new Vector2(0f, 4f));
     }
 
@@ -136,14 +153,21 @@ public class WordsWindow : Window, IDisposable
 
         ImGui.Dummy(new Vector2(0f, 8f));
         var searching = search.Trim().Length > 0;
+        CountLearned(words);
         foreach (var n in LevelOrder)
         {
-            if (LevelRow(n, n == 0 ? words.Count : words.Level(n).Count, !searching && level == n, width))
+            if (LevelRow(n, levelCountLabels[n], !searching && level == n, width))
             {
                 level = n;
                 search = string.Empty;
             }
             ImGui.Dummy(new Vector2(0f, 1f));
+        }
+
+        if (!searching && level > 0)
+        {
+            ImGui.Dummy(new Vector2(0f, 4f));
+            DrawMarkLevel(words.Level(level), width);
         }
 
         Refresh(words);
@@ -201,16 +225,54 @@ public class WordsWindow : Window, IDisposable
         chipsFor = source;
     }
 
+    // The learned count of each level, counted again when the learned words change.
+    private void CountLearned(WordList words)
+    {
+        var known = Plugin.KnownWords;
+        if (countedVersion == known.Version && levelCountLabels[0] != null) return;
+        learnedCounts[0] = 0;
+        for (var n = 1; n <= 5; n++)
+        {
+            var list = words.Level(n);
+            var learned = 0;
+            foreach (var w in list)
+                if (known.IsLearned(w)) learned++;
+            learnedCounts[n] = learned;
+            learnedCounts[0] += learned;
+            levelCountLabels[n] = $"{learned}/{list.Count}";
+        }
+        levelCountLabels[0] = $"{learnedCounts[0]}/{words.Count}";
+        countedVersion = known.Version;
+    }
+
+    // Marks every word of the level as learned (or, when all are, as not learned). Needs Ctrl held,
+    // so a stray click cannot change a whole level.
+    private void DrawMarkLevel(IReadOnlyList<WordInfo> levelWords, float width)
+    {
+        var all = levelWords.Count > 0 && learnedCounts[level] == levelWords.Count;
+        var ctrl = ImGui.GetIO().KeyCtrl;
+        ImGui.BeginDisabled(!ctrl);
+        if (Theme.AccentButton(all ? $"Unmark all of N{level}" : $"Mark all of N{level} as learned", width))
+            Plugin.KnownWords.SetMany(levelWords, !all);
+        ImGui.EndDisabled();
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+            ImGui.SetTooltip($"Hold Ctrl and click to change every word in N{level}");
+    }
+
     // Rebuilds the list when the level, search or category changed.
     private void Refresh(WordList words)
     {
         var query = search.Trim();
-        if (shownFor == (level, category, adjectives, sort, query)) return;
+        var learnedVersion = hideLearned ? Plugin.KnownWords.Version : -1;
+        var same = shownFor == (level, category, adjectives, sort, query);
+        if (same && shownLearnedVersion == learnedVersion) return;
         if (shownFor.Level != level || shownFor.Search != query)
             source = query.Length > 0 ? words.Search(query) : level == 0 ? words.All.ToList() : words.Level(level).ToList();
         IEnumerable<WordInfo> list = category.Length == 0 ? source : source.Where(w => w.Category == category);
         if (category == "Adjectives" && adjectives > 0)
             list = list.Where(w => w.IsIAdjective == (adjectives == 1));
+        if (hideLearned)
+            list = list.Where(w => !Plugin.KnownWords.IsLearned(w));
 
         list = sort switch
         {
@@ -225,14 +287,18 @@ public class WordsWindow : Window, IDisposable
         };
         shown = list.ToList();
         shownFor = (level, category, adjectives, sort, query);
-        scrollToTop = true;
+        shownLearnedVersion = learnedVersion;
+        if (!same) scrollToTop = true;   // marking a word keeps the place in the list
     }
 
-    private static bool LevelRow(int n, int count, bool active, float width)
+    // A level: its name, and on the right how many of its words are learned ("40/711").
+    private static bool LevelRow(int n, string countText, bool active, float width)
     {
         var pos = ImGui.GetCursorScreenPos();
         var size = new Vector2(width, 32f);
-        var clicked = ImGui.InvisibleButton("##wordlevel" + n, size);
+        ImGui.PushID(n);
+        var clicked = ImGui.InvisibleButton("##wordlevel", size);
+        ImGui.PopID();
         var hovered = ImGui.IsItemHovered();
         var draw = ImGui.GetWindowDrawList();
 
@@ -246,10 +312,9 @@ public class WordsWindow : Window, IDisposable
             draw.AddRectFilled(pos, pos + size, ImGui.GetColorU32(Theme.FrameHover), 8f);
         }
 
-        var name = n == 0 ? "All levels" : $"JLPT N{n}";
+        var name = LevelNames[n];
         var nameSize = ImGui.CalcTextSize(name);
         draw.AddText(pos + new Vector2(16f, (size.Y - nameSize.Y) / 2f), ImGui.GetColorU32(active || hovered ? Theme.Text : Theme.TextDim), name);
-        var countText = count.ToString();
         var countSize = ImGui.CalcTextSize(countText);
         draw.AddText(pos + new Vector2(size.X - countSize.X - 12f, (size.Y - countSize.Y) / 2f),
             ImGui.GetColorU32(active ? Theme.Accent : Theme.TextDim), countText);
@@ -315,14 +380,31 @@ public class WordsWindow : Window, IDisposable
     }
 
     // A word: its kana large with the romaji under it, the kanji spelling beside it; on the right
-    // its kind and its meaning.
+    // its kind and its meaning. A learned word has a gold tint and gold kana.
     private void DrawRow(WordInfo w, int index, float width)
     {
         var draw = ImGui.GetWindowDrawList();
         var pos = ImGui.GetCursorScreenPos();
-        ImGui.InvisibleButton("##word" + index, new Vector2(width, RowHeight));
+        ImGui.PushID(index);
+        ImGui.InvisibleButton("##word", new Vector2(width, RowHeight));
+        ImGui.PopID();
         var hovered = ImGui.IsItemHovered();
-        if (hovered) draw.AddRectFilled(pos, pos + new Vector2(width, RowHeight - 2f), ImGui.GetColorU32(Theme.FrameHover), 6f);
+        var learned = Plugin.KnownWords.IsLearned(w);
+        if (hovered && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+        {
+            learned = !learned;
+            Plugin.KnownWords.Set(w, learned);
+        }
+
+        if (learned)
+        {
+            draw.AddRectFilled(pos, pos + new Vector2(width, RowHeight - 2f), ImGui.GetColorU32(Theme.AccentDark with { W = hovered ? 0.55f : 0.35f }), 6f);
+            draw.AddRectFilled(pos + new Vector2(0f, 12f), pos + new Vector2(3f, RowHeight - 14f), ImGui.GetColorU32(Theme.Accent), 2f);
+        }
+        else if (hovered)
+        {
+            draw.AddRectFilled(pos, pos + new Vector2(width, RowHeight - 2f), ImGui.GetColorU32(Theme.FrameHover), 6f);
+        }
 
         // Left: kana, romaji under it, kanji beside it.
         var leftWidth = Math.Min(330f, width * 0.42f);
@@ -331,7 +413,7 @@ public class WordsWindow : Window, IDisposable
         {
             kanaSize = ImGui.CalcTextSize(w.Kana);
             var kanaY = showRomaji ? pos.Y + 4f : pos.Y + (RowHeight - kanaSize.Y) / 2f;
-            draw.AddText(new Vector2(pos.X + 12f, kanaY), ImGui.GetColorU32(Theme.Text), w.Kana);
+            draw.AddText(new Vector2(pos.X + 12f, kanaY), ImGui.GetColorU32(learned ? Theme.AccentHover : Theme.Text), w.Kana);
         }
         if (showRomaji)
             draw.AddText(new Vector2(pos.X + 12f, pos.Y + RowHeight - ImGui.GetTextLineHeight() - 8f), ImGui.GetColorU32(Theme.TextDim), w.Romaji);
@@ -339,11 +421,10 @@ public class WordsWindow : Window, IDisposable
         {
             using (textFont.PushIfReady())
             {
-                var kanji = w.UsuallyKana ? $"{w.Kanji}  (rarely in kanji)" : w.Kanji;
                 var kanaY = showRomaji ? pos.Y + 4f : pos.Y + (RowHeight - kanaSize.Y) / 2f;
-                var size = ImGui.CalcTextSize(kanji);
-                draw.AddText(new Vector2(pos.X + 12f + kanaSize.X + 12f, kanaY + kanaSize.Y - size.Y - 3f),
-                    ImGui.GetColorU32(Theme.TextDim), Fit(kanji, leftWidth - kanaSize.X - 36f));
+                var lineHeight = ImGui.GetTextLineHeight();
+                var start = new Vector2(pos.X + 12f + kanaSize.X + 12f, kanaY + kanaSize.Y - lineHeight - 3f);
+                DrawKanji(draw, w, start, pos.X + leftWidth - 24f, hovered);
             }
         }
 
@@ -370,6 +451,52 @@ public class WordsWindow : Window, IDisposable
 
         draw.AddLine(new Vector2(pos.X + 8f, pos.Y + RowHeight - 1f), new Vector2(pos.X + width - 8f, pos.Y + RowHeight - 1f),
             ImGui.GetColorU32(Theme.CardBorder with { W = 0.5f }));
+    }
+
+    // The kanji spelling, one character at a time: a kanji of the Kanji List lights up gold under
+    // the mouse and opens there when clicked.
+    private void DrawKanji(ImDrawListPtr draw, WordInfo w, Vector2 start, float right, bool rowHovered)
+    {
+        var kanji = plugin.Kanji;
+        var mouse = ImGui.GetMousePos();
+        var lineHeight = ImGui.GetTextLineHeight();
+        var x = start.X;
+        for (var i = 0; i < w.KanjiChars.Length; i++)
+        {
+            var ch = w.Kanji[i];
+            var text = w.KanjiChars[i];
+            var size = ImGui.CalcTextSize(text);
+            if (x + size.X > right)
+            {
+                draw.AddText(new Vector2(x, start.Y), ImGui.GetColorU32(Theme.TextDim), "…");
+                return;
+            }
+
+            var info = kanji.Ready ? kanji.Find(ch) : null;
+            var color = Theme.TextDim;
+            if (info != null)
+            {
+                color = Theme.Text;
+                var over = rowHovered && mouse.X >= x && mouse.X < x + size.X && mouse.Y >= start.Y && mouse.Y < start.Y + lineHeight;
+                if (over)
+                {
+                    color = Theme.Accent;
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    draw.AddLine(new Vector2(x, start.Y + lineHeight), new Vector2(x + size.X, start.Y + lineHeight), ImGui.GetColorU32(Theme.Accent), 1f);
+                    ImGui.SetTooltip(info.Meanings.Length > 0 ? $"{ch}  {info.Meanings[0]}  (open in the Kanji List)" : "Open in the Kanji List");
+                    if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)) plugin.ShowKanji(ch);
+                }
+            }
+            draw.AddText(new Vector2(x, start.Y), ImGui.GetColorU32(color), text);
+            x += size.X;
+        }
+
+        if (w.UsuallyKana)
+        {
+            const string note = "  (rarely in kanji)";
+            var size = ImGui.CalcTextSize(note);
+            if (x + size.X <= right) draw.AddText(new Vector2(x, start.Y), ImGui.GetColorU32(Theme.TextDim), note);
+        }
     }
 
     // A small rounded tag; returns where the next one goes.

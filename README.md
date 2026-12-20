@@ -81,6 +81,8 @@ Hiragana and katakana charts laid out the Japanese way, read top to bottom and r
 
 The JLPT vocabulary from N5 to N1, about 8,000 words, written in kana first so you can learn words before their kanji. Each word shows its romaji, its kanji spelling, what kind of word it is and its main meaning, with a little context where two words would otherwise look the same: 赤 "red (the colour)" and 赤い "red (describing a thing)", わたし and ぼく, ひとつ "one (counting things)". Search in kana, romaji or English, filter by type, and sort in kana order or by level.
 
+Right-click a word to mark it as learned: each level shows how many of its words you know, a switch hides the learned ones, and Ctrl-click marks a whole level. Click a kanji in a word's spelling to open it in the Kanji List.
+
 ### Particles
 
 The 15 most common particles (は, が, を, に, で and more), each with a plain explanation and example sentences set in the game (ポーションを飲みます, エオルゼアへようこそ). The first particles also have a drawing of what they do, with more on the way. Every example is broken into its pieces, the particle picked out in gold, so you can see how the sentence is built.
