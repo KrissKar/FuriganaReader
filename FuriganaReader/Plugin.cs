@@ -51,6 +51,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     private KanjiListWindow KanjiListWindow { get; init; }
     private LearnWindow LearnWindow { get; init; }
     private LearnWindow ParticlesWindow { get; init; }
+    private WordsWindow WordsWindow { get; init; }
     private ChangelogWindow ChangelogWindow { get; init; }
 
     /// <summary>Renders the big kanji of the Kanji List into textures.</summary>
@@ -61,6 +62,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     /// <summary>The JLPT kanji lists, loaded the first time the Kanji List window opens.</summary>
     public KanjiData Kanji { get; } = new();
+    public WordList Words { get; } = new();
     private ShippedDictionaryWindow ShippedDictionaryWindow { get; init; }
 
     public Plugin()
@@ -86,6 +88,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         KanjiListWindow = new KanjiListWindow(this);
         LearnWindow = new LearnWindow(this);
         ParticlesWindow = new LearnWindow(this, particles: true);
+        WordsWindow = new WordsWindow(this);
         ChangelogWindow = new ChangelogWindow(this);
 
         WindowSystem.AddWindow(ConfigWindow);
@@ -95,6 +98,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         WindowSystem.AddWindow(KanjiListWindow);
         WindowSystem.AddWindow(LearnWindow);
         WindowSystem.AddWindow(ParticlesWindow);
+        WindowSystem.AddWindow(WordsWindow);
         WindowSystem.AddWindow(ChangelogWindow);
 
         // "What's new" after an update. A fresh install has nothing to catch up on.
@@ -110,7 +114,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open the furigana settings. /furigana kana opens the kana charts, /furigana particles the particles, /furigana kanji the Kanji List, /furigana news what's new, /furigana debug the Debug Menu."
+            HelpMessage = "Open the furigana settings. /furigana kana opens the kana charts, /furigana vocabulary the vocabulary, /furigana particles the particles, /furigana kanji the Kanji List, /furigana news what's new, /furigana debug the Debug Menu."
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
@@ -163,6 +167,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         KanjiListWindow.Dispose();
         LearnWindow.Dispose();
         ParticlesWindow.Dispose();
+        WordsWindow.Dispose();
         ChangelogWindow.Dispose();
 
         Capture.Dispose();
@@ -189,6 +194,11 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 break;
             case "particles":
                 ParticlesWindow.Toggle();
+                break;
+            case "words":
+            case "vocabulary":
+            case "vocab":
+                WordsWindow.Toggle();
                 break;
             case "news":
             case "changelog":
@@ -249,6 +259,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public void ToggleShippedDictionaryUi() => ShippedDictionaryWindow.Toggle();
     public void ToggleLearnUi() => LearnWindow.Toggle();
     public void ToggleParticlesUi() => ParticlesWindow.Toggle();
+    public void ToggleWordsUi() => WordsWindow.Toggle();
     public void ShowChangelog() => ChangelogWindow.OpenAll();
     // Opens the Kanji List in the chosen style, closing the other one. Native windows must be opened
     // and closed on the game's main thread.

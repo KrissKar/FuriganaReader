@@ -201,11 +201,11 @@ public class ConfigWindow : Window, IDisposable
     {
         Theme.SectionTitle("Learn");
         Theme.BeginCard();
-        LearnRow("##kana", "Kana", "Hiragana and katakana charts with romaji, notes and example words. The place to start.",
-            plugin.ToggleLearnUi);
+        LearnRow("##kana", "Kana", "Hiragana and katakana charts. The place to start.", plugin.ToggleLearnUi);
         Theme.ThinSeparator();
-        LearnRow("##particles", "Particles", "The small words that show each word's job, with example sentences broken into pieces.",
-            plugin.ToggleParticlesUi);
+        LearnRow("##words", "Vocabulary", "Japanese words by JLPT level, in kana first.", plugin.ToggleWordsUi);
+        Theme.ThinSeparator();
+        LearnRow("##particles", "Particles", "The small words that show each word's job.", plugin.ToggleParticlesUi);
         Theme.EndCard();
 
         Theme.SectionTitle("Known kanji");

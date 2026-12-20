@@ -6,15 +6,15 @@
 
 **Learn to read Japanese while you play Final Fantasy XIV.**
 
-Furigana Reader is a [Dalamud](https://github.com/goatcorp/Dalamud) plugin that draws furigana (hiragana readings) over the kanji in the game's Japanese interface, shows English meanings when you hover a word, and lets you hide the readings of kanji you already know.
+Furigana Reader is a [Dalamud](https://github.com/goatcorp/Dalamud) plugin that draws furigana (hiragana readings) over the kanji in the game's Japanese interface, shows English meanings when you hover a word, and lets you hide the readings of kanji you already know. Its Learn section teaches the pieces of the language: kana, vocabulary, particles and kanji.
 
-[![Release](https://img.shields.io/github/v/release/KrissKar/FuriganaReader?include_prereleases&label=release)](https://github.com/KrissKar/FuriganaReader/releases)
+[![Version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2FKrissKar%2FPhoenixWorks%2Fmain%2Frepo.json&query=%24%5B%3F(%40.InternalName%3D%3D%27FuriganaReader%27)%5D.AssemblyVersion&label=version)](https://github.com/KrissKar/PhoenixWorks)
 [![Dalamud API](https://img.shields.io/badge/Dalamud%20API-15-blue)](https://github.com/goatcorp/Dalamud)
 [![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-green)](LICENSE.md)
 
 <img src="docs/images/quest.png" alt="Furigana over an NPC's dialogue in game" width="800" />
 
-[Features](#features) · [Installation](#installation) · [Usage](#usage) · [FAQ](#faq) · [Credits](#credits)
+[Features](#features) · [Learn](#learn) · [Installation](#installation) · [Usage](#usage) · [FAQ](#faq) · [Credits](#credits)
 
 </div>
 
@@ -69,16 +69,41 @@ The dictionary sometimes reads names and FFXIV terms wrong. Add your own reading
 
 ---
 
+## Learn
+
+The Learn page in the settings breaks Japanese into pieces you can study one at a time, then put together to read a sentence on your own.
+
+### Kana
+
+Hiragana and katakana charts laid out the Japanese way, read top to bottom and right to left: the basic sounds (gojūon), the voiced ones (dakuten) and the combined ones (yōon). Click a kana to see it large, how it is read, how to tell it apart from look-alikes and an example word. Switch between the two scripts on the same kana to compare them, and hide the romaji to test yourself.
+
+### Vocabulary
+
+The JLPT vocabulary from N5 to N1, about 8,000 words, written in kana first so you can learn words before their kanji. Each word shows its romaji, its kanji spelling, what kind of word it is and its main meaning, with a little context where two words would otherwise look the same: 赤 "red (the colour)" and 赤い "red (describing a thing)", わたし and ぼく, ひとつ "one (counting things)". Search in kana, romaji or English, filter by type, and sort in kana order or by level.
+
+### Particles
+
+The 15 most common particles (は, が, を, に, で and more), each with a plain explanation and example sentences set in the game (ポーションを飲みます, エオルゼアへようこそ). The first particles also have a drawing of what they do, with more on the way. Every example is broken into its pieces, the particle picked out in gold, so you can see how the sentence is built.
+
+### What's new
+
+After an update, a short window shows what changed. Open it again from the version under the plugin's name in the settings.
+
+---
+
 ## Installation
 
-Furigana Reader is not in the official plugin list yet. Install it from its own repository:
+Furigana Reader is not in the official plugin list yet. Install it from [PhoenixWorks](https://github.com/KrissKar/PhoenixWorks), the repository for all my plugins:
 
 1. In game, type `/xlsettings` and open the **Experimental** tab.
 2. Under **Custom Plugin Repositories**, paste this URL, click **+**, then **Save**:
    ```
-   https://raw.githubusercontent.com/KrissKar/FuriganaReader/master/repo.json
+   https://raw.githubusercontent.com/KrissKar/PhoenixWorks/main/repo.json
    ```
 3. Type `/xlplugins`, search for **Furigana Reader** and click **Install**.
+
+> [!TIP]
+> Already using the old `KrissKar/FuriganaReader` repository URL? Replace it with the one above to keep getting updates.
 
 > [!NOTE]
 > The plugin reads the game's text, so the game language should be set to **Japanese**.
@@ -88,9 +113,13 @@ Furigana Reader is not in the official plugin list yet. Install it from its own 
 | Command | Opens |
 | --- | --- |
 | `/furigana` | Settings |
+| `/furigana kana` | Kana charts |
+| `/furigana vocabulary` | Vocabulary |
+| `/furigana particles` | Particles |
 | `/furigana kanji` | Kanji List |
+| `/furigana news` | What's new |
 
-In the settings you can turn each feature on or off, change the furigana size, pick the look of the meaning box, open the Kanji List and edit your dictionary.
+In the settings you can turn each feature on or off, change the furigana size, pick the look of the meaning box, open the Learn windows and the Kanji List, and edit your dictionary.
 
 ## FAQ
 
@@ -137,22 +166,26 @@ Open `FuriganaReader.slnx` in Visual Studio (needs the .NET 10 SDK and XIVLaunch
 FuriganaReader/
   Plugin.cs            Entry point: services, windows, the /furigana command
   Configuration.cs     Saved settings
-  Core/                Readings (MeCab), dictionaries, meanings, known kanji, text helpers
+  Core/                Readings (MeCab), dictionaries, meanings, known kanji, kana, particles,
+                       vocabulary, the changelog, text helpers
   Overlay/             Drawing over the game: furigana, tooltips, nameplates, meanings, text capture
   Native/              The Kanji List as a native game window (KamiToolKit)
-  Windows/             Settings, Kanji List, dictionary and debug windows
-  Data/                Meanings and kanji data (built by the scripts in Tools/)
-Tools/                 Scripts that build the data files, and update_repo.py for releases
+  Windows/             Settings, Learn (kana, particles), Vocabulary, Kanji List, What's new,
+                       dictionary and debug windows
+  Data/                Meanings, kanji and vocabulary data (built by the scripts in Tools/)
+  Pictures/particles/  The particle drawings, one per particle (<romaji>.png)
+Tools/                 Scripts that build the data files
 docs/images/           Screenshots for this page
-repo.json              The custom plugin repository
 ```
 
 ### Releasing
 
-1. Raise `<Version>` in `FuriganaReader/FuriganaReader.csproj`.
+Releases are published through [PhoenixWorks](https://github.com/KrissKar/PhoenixWorks), whose GitHub Action updates its `repo.json`.
+
+1. Raise `<Version>` in `FuriganaReader/FuriganaReader.csproj`, and add an entry for it at the top of `Core/Changelog.cs`.
 2. Build in **Release**. DalamudPackager creates `FuriganaReader/bin/x64/Release/FuriganaReader/latest.zip`.
-3. Run `python Tools/update_repo.py` to update `repo.json`, and commit.
-4. On GitHub, create a release tagged with the version (`0.9.0.0` → `v0.9.0`; the script prints the tag) and attach that `latest.zip` without renaming it.
+3. Commit and push.
+4. In PhoenixWorks, create a release tagged `FuriganaReader-v<version>` (`0.9.6.0` → `FuriganaReader-v0.9.6`) and attach that `latest.zip`. Leave "pre-release" unticked, or only testing users get it.
 
 </details>
 
@@ -160,6 +193,8 @@ repo.json              The custom plugin repository
 
 - **Readings**: [NMeCab](https://github.com/komutan/NMeCab) with the IPA dictionary.
 - **Word meanings**: [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under the [CC BY-SA 4.0 licence](https://www.edrdg.org/edrdg/licence.html), via [jmdict-simplified](https://github.com/scriptin/jmdict-simplified). Gaps are filled from [English Wiktionary](https://en.wiktionary.org/) (Wiktionary contributors, [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/), extracted by [kaikki.org](https://kaikki.org/)). `FuriganaReader/Data/meanings.tsv.gz` is a shortened version (spellings, readings and the first three senses of each entry), shared under the same licence and rebuilt by `Tools/make_meanings.py`.
+- **Vocabulary**: built by `Tools/make_words.py`. The words and their levels are [Jonathan Waller's JLPT lists](https://www.tanos.co.uk/jlpt/) ([CC BY](https://creativecommons.org/licenses/by/4.0/)), as kept by [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks) (MIT). Meanings from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (EDRDG, CC BY-SA 4.0), shortened to each word's main meaning with some edits; `FuriganaReader/Data/words.tsv.gz` is shared under the same licence.
+- **Particle drawings**: by KrissKar.
 - **Kanji List**: built by `Tools/make_kanji.py` from [kanji-data](https://github.com/davidluzgouveia/kanji-data) (MIT). Readings and meanings from [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) (EDRDG, CC BY-SA 4.0), JLPT levels from [Jonathan Waller's JLPT lists](https://www.tanos.co.uk/jlpt/) (CC BY), example sentences from the [Tatoeba Project](https://tatoeba.org/) ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)).
 - **Native window**: [KamiToolKit](https://github.com/MidoriKami/KamiToolKit) by MidoriKami.
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
     <PropertyGroup>
-        <Version>0.9.5.0</Version>
+        <Version>0.9.6.0</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
         <Author>KrissKar</Author>
@@ -31,6 +31,10 @@
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
         <!-- JLPT kanji: KANJIDIC2 (EDRDG, CC BY-SA 4.0), JLPT lists by Jonathan Waller, Tatoeba sentences (CC BY 2.0 FR). -->
+        <!-- JLPT words: JLPT lists by Jonathan Waller (via open-anki-jlpt-decks), meanings from JMdict (EDRDG, CC BY-SA 4.0). -->
+        <Content Include="Data\words.tsv.gz">
+            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+        </Content>
         <Content Include="Data\kanji.tsv.gz">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>

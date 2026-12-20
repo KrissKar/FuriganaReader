@@ -15,6 +15,12 @@ public static class Changelog
 {
     public static readonly ChangelogEntry[] Entries =
     [
+        new(new Version(0, 9, 6), "Vocabulary",
+        [
+            "Learn: a new Vocabulary section with the JLPT words, N5 to N1 (about 8,000 words), written in kana first so you can learn words before their kanji.",
+            "Each word shows its romaji, its kanji spelling, what kind of word it is and its main meaning. Hide the romaji or the kanji to test yourself.",
+            "Search in kana, romaji or English, filter by type (nouns, verbs, adjectives, adverbs, expressions, counters and more), and sort in kana order or by level. Numbers list in counting order.",
+        ]),
         new(new Version(0, 9, 5), "Kanji list fixes",
         [
             "Kanji list (plugin window): fixed the window flickering with a scrollbar at some sizes.",
