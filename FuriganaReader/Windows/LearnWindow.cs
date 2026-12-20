@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Numerics;
-using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
 using Dalamud.Interface.ManagedFontAtlas;
@@ -34,7 +33,9 @@ public class LearnWindow : Window, IDisposable
 
     // Index 2 (particles) has a window of its own; the kana window toggles between 0 and 1.
     private static readonly string[] Sections = ["Hiragana", "Katakana", "Particles"];
+    private static readonly string[] Scripts = Sections[..2];
     private static readonly string[] SectionIcons = [FontAwesomeIcon.Feather.ToIconString(), FontAwesomeIcon.PenNib.ToIconString()];
+    private static readonly string[] ChartNames = Kana.Hiragana.Select(c => c.Name).ToArray();   // the same for katakana
     private static readonly string[] SectionDescriptions =
     [
         "The main Japanese alphabet. Every sound in the language can be written in hiragana.",
@@ -66,28 +67,16 @@ public class LearnWindow : Window, IDisposable
         Size = WindowSize;
         SizeCondition = ImGuiCond.Always;
 
-        // Ranges: Latin text for the notes, then every Japanese character the charts use.
-        var ranges = new List<ushort> { 0x20, 0x7E, 0xA0, 0x17F, 0x2010, 0x2027, 0x3000, 0x303F };
-        foreach (var ch in Kana.AllCharacters().Concat(Particles.AllCharacters()).Distinct()) { ranges.Add(ch); ranges.Add(ch); }
-        ranges.Add(0);
-        var allChars = ranges.ToArray();
-        ushort[] kanaOnly = [0x3041, 0x30FC, 0];
-
-        atlas = Plugin.PluginInterface.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, true, particles ? "FuriganaParticles" : "FuriganaLearn");
-        textFont = Noto(atlas, 16f, allChars);
-        wordFont = Noto(atlas, 26f, allChars);
-        tileFont = Noto(atlas, TileFontPx, kanaOnly);
-        bigFont = Noto(atlas, 110f, kanaOnly);
-
+        // Latin text for the notes, then every Japanese character the charts and particles use.
+        var allChars = JapaneseFonts.Ranges(JapaneseFonts.LatinAndPunctuation, Kana.AllCharacters().Concat(Particles.AllCharacters()));
+        atlas = JapaneseFonts.NewAtlas(particles ? "FuriganaParticles" : "FuriganaLearn");
+        textFont = JapaneseFonts.Noto(atlas, 16f, allChars);
+        wordFont = JapaneseFonts.Noto(atlas, 26f, allChars);
+        tileFont = JapaneseFonts.Noto(atlas, TileFontPx, JapaneseFonts.KanaOnly);
+        bigFont = JapaneseFonts.Noto(atlas, 110f, JapaneseFonts.KanaOnly);
     }
 
     public void Dispose() => atlas.Dispose();
-
-    private static IFontHandle Noto(IFontAtlas atlas, float sizePx, ushort[] ranges) =>
-        atlas.NewDelegateFontHandle(e =>
-            e.OnPreBuild(tk => tk.AddDalamudAssetFont(
-                DalamudAsset.NotoSansCjkMedium,
-                new SafeFontConfig { SizePx = sizePx, GlyphRanges = ranges })));
 
     public override void PreDraw()
     {
@@ -118,15 +107,15 @@ public class LearnWindow : Window, IDisposable
         }
         else
         {
-            Theme.IconSegmented("##script", SectionIcons, Sections[..2], ref section);
+            Theme.IconSegmented("##script", SectionIcons, Scripts, ref section);
         }
         var belowTop = ImGui.GetCursorPosY();
 
-        var names = charts?.Select(c => c.Name).ToArray() ?? [];
+        var names = charts != null ? ChartNames : [];
         var segWidth = 0f;
         if (names.Length > 0)
-            using (textFont.Available ? textFont.Push() : null)
-                segWidth = names.Sum(n => ImGui.CalcTextSize(n).X + 24f) + 4f + 24f;
+            using (textFont.PushIfReady())
+                segWidth = Theme.SegmentedWidth(names) + 24f;
         var switchLabel = "Romaji";
         var switchWidth = ImGui.CalcTextSize(switchLabel).X + 8f + ImGui.GetFrameHeight() * 1.8f;
 
@@ -139,7 +128,7 @@ public class LearnWindow : Window, IDisposable
         Theme.Switch("##romaji", ref showRomaji);
 
         if (charts != null)
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         {
             ImGui.SetCursorPos(new Vector2(startX + width - segWidth + 24f, startY + (rowHeight - ImGui.GetFrameHeight()) / 2f));
             if (Theme.Segmented("##chart", names, ref chart))
@@ -151,7 +140,7 @@ public class LearnWindow : Window, IDisposable
         }
 
         ImGui.SetCursorPos(new Vector2(startX, belowTop + 4f));
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextDim);
             ImGui.TextWrapped(SectionDescriptions[section]);
@@ -172,33 +161,16 @@ public class LearnWindow : Window, IDisposable
 
         // The chart on the left, the chosen kana on the right.
         var avail = ImGui.GetContentRegionAvail();
-        PanelBegin("##chartpanel", new Vector2(avail.X - DetailWidth - 14f, avail.Y));
+        Theme.PanelBegin("##chartpanel", new Vector2(avail.X - DetailWidth - 14f, avail.Y));
         DrawChart(current);
-        PanelEnd();
+        Theme.PanelEnd();
 
         ImGui.SameLine(0f, 14f);
-        PanelBegin("##detailpanel", new Vector2(DetailWidth, avail.Y));
+        Theme.PanelBegin("##detailpanel", new Vector2(DetailWidth, avail.Y));
         DrawDetail(current.Cells[row, col]);
-        PanelEnd();
+        Theme.PanelEnd();
     }
 
-    private static void PanelBegin(string id, Vector2 size, bool scroll = false)
-    {
-        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.CardBg);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(16f, 14f));
-        ImGui.BeginChild(id, size, false, ImGuiWindowFlags.AlwaysUseWindowPadding |
-            (scroll ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse));
-    }
-
-    private static void PanelEnd()
-    {
-        ImGui.EndChild();
-        ImGui.PopStyleVar();
-        ImGui.PopStyleColor();
-    }
-
-    // The chart the way Japanese is written: one column per consonant, read top to bottom,
-    // the columns going from right to left. The consonants are on top, the vowels on the right.
     private void DrawChart(KanaChart current)
     {
         var draw = ImGui.GetWindowDrawList();
@@ -239,11 +211,13 @@ public class LearnWindow : Window, IDisposable
 
                 var pos = new Vector2(x, origin.Y + headerHeight + v * (tileH + gap));
                 ImGui.SetCursorScreenPos(pos);
-                if (ImGui.InvisibleButton($"##tile{g}_{v}", new Vector2(tileW, tileH)))
+                ImGui.PushID(g * 8 + v);
+                if (ImGui.InvisibleButton("##tile", new Vector2(tileW, tileH)))
                 {
                     row = g;
                     col = v;
                 }
+                ImGui.PopID();
 
                 var chosen = row == g && col == v;
                 var hovered = ImGui.IsItemHovered();
@@ -255,7 +229,7 @@ public class LearnWindow : Window, IDisposable
                 // The kana in the middle (a little higher when the romaji is shown under it),
                 // drawn smaller when it is too wide for the tile (two-character yōon).
                 var romajiSize = showRomaji ? ImGui.CalcTextSize(cell.Romaji) : Vector2.Zero;
-                using (tileFont.Available ? tileFont.Push() : null)
+                using (tileFont.PushIfReady())
                 {
                     var full = ImGui.CalcTextSize(cell.Kana) * (TileFontPx / Math.Max(1f, ImGui.GetFontSize()));
                     var px = TileFontPx * Math.Min(1f, (tileW - 8f) / Math.Max(1f, full.X));
@@ -282,7 +256,7 @@ public class LearnWindow : Window, IDisposable
         // The kana, large.
         var top = ImGui.GetCursorScreenPos();
         const float boxHeight = 150f;
-        using (bigFont.Available ? bigFont.Push() : null)
+        using (bigFont.PushIfReady())
         {
             var size = ImGui.CalcTextSize(cell.Kana);
             draw.AddText(top + new Vector2((width - size.X) / 2f, (boxHeight - size.Y) / 2f), ImGui.GetColorU32(Theme.Text), cell.Kana);
@@ -297,11 +271,9 @@ public class LearnWindow : Window, IDisposable
             ImGui.TextColored(Theme.Accent, cell.Romaji);
         }
 
-        var other = section == 0 ? Kana.ToKatakana(cell.Kana) : Kana.ToHiragana(cell.Kana);
-        var otherName = section == 0 ? "Katakana" : "Hiragana";
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         {
-            var link = $"{otherName}  {other}";
+            var link = cell.OtherLabel;
             var size = ImGui.CalcTextSize(link);
             ImGui.SetCursorPosX(ImGui.GetCursorPosX() + (width - size.X) / 2f);
             var pos = ImGui.GetCursorScreenPos();
@@ -315,7 +287,7 @@ public class LearnWindow : Window, IDisposable
         ImGui.Dummy(new Vector2(0f, 4f));
         Line(width);
 
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         {
             if (cell.Note != null)
             {
@@ -333,23 +305,15 @@ public class LearnWindow : Window, IDisposable
         }
 
         // The word with this kana picked out in gold.
-        using (wordFont.Available ? wordFont.Push() : null)
+        using (wordFont.PushIfReady())
         {
-            // A hiragana chart can show a katakana example (みゅ in ミュージック).
-            var kana = cell.Kana;
-            var at = cell.Word.IndexOf(kana, StringComparison.Ordinal);
-            if (at < 0)
-            {
-                kana = Kana.ToKatakana(cell.Kana);
-                at = cell.Word.IndexOf(kana, StringComparison.Ordinal);
-            }
-            if (at < 0)
+            var parts = cell.WordParts;
+            if (parts.Length == 0)
             {
                 ImGui.TextUnformatted(cell.Word);
             }
             else
             {
-                var parts = new[] { cell.Word[..at], kana, cell.Word[(at + kana.Length)..] };
                 var first = true;
                 for (var i = 0; i < 3; i++)
                 {
@@ -361,10 +325,10 @@ public class LearnWindow : Window, IDisposable
             }
         }
 
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         {
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextDim);
-            ImGui.TextUnformatted(Kana.RomanizeWithReading(cell.Word));
+            ImGui.TextUnformatted(cell.WordRomaji);
             ImGui.PopStyleColor();
             if (cell.Written != null)
             {
@@ -388,15 +352,15 @@ public class LearnWindow : Window, IDisposable
     private void DrawParticles()
     {
         var avail = ImGui.GetContentRegionAvail();
-        PanelBegin("##particlelist", new Vector2(DetailWidth, avail.Y));
+        Theme.PanelBegin("##particlelist", new Vector2(DetailWidth, avail.Y));
         DrawParticleGrid();
-        PanelEnd();
+        Theme.PanelEnd();
 
         // The detail scrolls when its examples run long.
         ImGui.SameLine(0f, 14f);
-        PanelBegin("##particledetail", new Vector2(avail.X - DetailWidth - 14f, avail.Y), true);
+        Theme.PanelBegin("##particledetail", new Vector2(avail.X - DetailWidth - 14f, avail.Y), true);
         DrawParticleDetail(Particles.All[particle]);
-        PanelEnd();
+        Theme.PanelEnd();
     }
 
     private void DrawParticleGrid()
@@ -425,7 +389,7 @@ public class LearnWindow : Window, IDisposable
                 draw.AddRect(pos, pos + new Vector2(tileW, tileH), ImGui.GetColorU32(Theme.Accent), 7f, ImDrawFlags.None, 2f);
 
             var romajiSize = showRomaji ? ImGui.CalcTextSize(p.Romaji) : Vector2.Zero;
-            using (tileFont.Available ? tileFont.Push() : null)
+            using (tileFont.PushIfReady())
             {
                 var size = ImGui.CalcTextSize(p.Kana);
                 var y = showRomaji
@@ -453,7 +417,7 @@ public class LearnWindow : Window, IDisposable
         var top = ImGui.GetCursorScreenPos();
         const float bigPx = 64f;
         var bigSize = Vector2.Zero;
-        using (bigFont.Available ? bigFont.Push() : null)
+        using (bigFont.PushIfReady())
         {
             bigSize = ImGui.CalcTextSize(p.Kana) * (bigPx / Math.Max(1f, ImGui.GetFontSize()));
             draw.AddText(ImGui.GetFont(), bigPx, top, ImGui.GetColorU32(Theme.Text), p.Kana);
@@ -476,7 +440,7 @@ public class LearnWindow : Window, IDisposable
         // What the particle does, drawn.
         DrawDiagram(p, width);
 
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         {
             ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
             ImGui.TextWrapped(p.Explanation);
@@ -541,10 +505,10 @@ public class LearnWindow : Window, IDisposable
         ImGui.SetCursorScreenPos(start + new Vector2(pad, pad));
         var inner = width - 2f * pad;
 
-        using (wordFont.Available ? wordFont.Push() : null)
+        using (wordFont.PushIfReady())
         {
             var first = true;
-            foreach (var (text, marked) in Particles.Split(example.Text))
+            foreach (var (text, marked) in example.TextParts)
             {
                 if (!first) ImGui.SameLine(0f, 0f);
                 ImGui.TextColored(marked ? Theme.Accent : Theme.Text, text);
@@ -554,24 +518,20 @@ public class LearnWindow : Window, IDisposable
         ImGui.SetCursorScreenPos(new Vector2(start.X + pad, ImGui.GetCursorScreenPos().Y + 4f));
 
         // The pieces, wrapping onto a new line when they run out of room.
-        var pieces = example.Reading.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var rowStart = ImGui.GetCursorScreenPos();
         var x = rowStart.X;
         var y = rowStart.Y;
         var romajiHeight = showRomaji ? ImGui.GetTextLineHeight() + 2f : 0f;
         float chipHeight;
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
             chipHeight = ImGui.GetTextLineHeight() + 8f;
 
-        foreach (var raw in pieces)
+        foreach (var chip in example.Chips)
         {
-            var marked = raw.StartsWith('[');
-            var piece = raw.Trim('[', ']');
-            var isParticle = marked || Particles.Set.Contains(piece);
-            var romaji = Particles.Romanize(piece);
+            var (piece, marked, isParticle, romaji) = (chip.Text, chip.Marked, chip.IsParticle, chip.Romaji);
 
             Vector2 textSize;
-            using (textFont.Available ? textFont.Push() : null)
+            using (textFont.PushIfReady())
                 textSize = ImGui.CalcTextSize(piece);
             var romajiSize = showRomaji ? ImGui.CalcTextSize(romaji) : Vector2.Zero;
             var chipWidth = Math.Max(textSize.X, romajiSize.X) + 16f;
@@ -595,7 +555,7 @@ public class LearnWindow : Window, IDisposable
             }
 
             var color = marked ? Theme.AccentText : isParticle ? Theme.Accent : Theme.Text;
-            using (textFont.Available ? textFont.Push() : null)
+            using (textFont.PushIfReady())
                 draw.AddText(new Vector2(x + (chipWidth - textSize.X) / 2f, y + 4f), ImGui.GetColorU32(color), piece);
             if (showRomaji)
                 draw.AddText(new Vector2(x + (chipWidth - romajiSize.X) / 2f, max.Y + 2f),
@@ -605,7 +565,7 @@ public class LearnWindow : Window, IDisposable
         }
         ImGui.SetCursorScreenPos(new Vector2(start.X + pad, y + chipHeight + romajiHeight + 6f));
 
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         {
             ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + inner);
             ImGui.PushStyleColor(ImGuiCol.Text, Theme.TextDim);

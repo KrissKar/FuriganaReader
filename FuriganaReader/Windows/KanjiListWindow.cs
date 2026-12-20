@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Utility;
@@ -92,7 +91,7 @@ public class KanjiListWindow : Window, IDisposable
         Size = new Vector2(LeftWidth, BaseHeight) * zoom;
         SizeCondition = ImGuiCond.Appearing;
 
-        uiAtlas = Plugin.PluginInterface.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, true, "FuriganaKanjiList");
+        uiAtlas = JapaneseFonts.NewAtlas("FuriganaKanjiList");
     }
 
     public void Dispose()
@@ -158,10 +157,10 @@ public class KanjiListWindow : Window, IDisposable
             return;
         }
 
-        uiFont ??= NotoFont(uiAtlas, UiFontPx, data.GlyphRanges);
+        uiFont ??= JapaneseFonts.Noto(uiAtlas, UiFontPx, data.GlyphRanges);   // Noto, not the default font: that can be the game's bitmap font, which blurs when enlarged
         if (selected != null) RequestBigFont(selected.Kanji);
 
-        using var font = uiFont.Available ? uiFont.Push() : null;
+        using var font = uiFont.PushIfReady();
         TextSize(BodyPx);
 
         // Search.
@@ -207,14 +206,6 @@ public class KanjiListWindow : Window, IDisposable
         }
     }
 
-    // Noto Sans CJK, which Dalamud ships, rasterized at the given size for only the given characters.
-    // (Not "the default font": a user can set that to the game's bitmap font, which blurs when enlarged.)
-    private static IFontHandle NotoFont(IFontAtlas atlas, float sizePx, ushort[] ranges) =>
-        atlas.NewDelegateFontHandle(e =>
-            e.OnPreBuild(tk => tk.AddDalamudAssetFont(
-                DalamudAsset.NotoSansCjkMedium,
-                new SafeFontConfig { SizePx = sizePx, GlyphRanges = ranges })));
-
     // Sets the size of the text drawn next in the current window, in unscaled pixels at zoom 1.
     // ImGui multiplies a child window's font scale by its parents' scales, so the size is measured
     // at scale 1 first (which still includes the parents) and corrected from there.
@@ -235,9 +226,9 @@ public class KanjiListWindow : Window, IDisposable
             return;
         }
 
-        var atlas = Plugin.PluginInterface.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, true, $"FuriganaKanji{(int)kanji:X}");
+        var atlas = JapaneseFonts.NewAtlas($"FuriganaKanji{(int)kanji:X}");
         bigAtlases[kanji] = atlas;
-        bigFonts[kanji] = NotoFont(atlas, BigFontPx, new ushort[] { kanji, kanji, 0 });
+        bigFonts[kanji] = JapaneseFonts.Noto(atlas, BigFontPx, [kanji, kanji, 0]);
         bigFontOrder.Add(kanji);
 
         // Drop the oldest, but never the one on screen.

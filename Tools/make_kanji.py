@@ -1,5 +1,5 @@
 """
-Builds Data/kanji.tsv.gz for the Kanji List window.
+Builds Data/kanji.tsv.br for the Kanji List window.
 
 Inputs (all downloaded by hand, nothing is fetched at runtime):
   kanji.json  from github.com/davidluzgouveia/kanji-data (MIT). JLPT levels from Jonathan
@@ -7,13 +7,13 @@ Inputs (all downloaded by hand, nothing is fetched at runtime):
   jmdict-examples-eng-*.json  from github.com/scriptin/jmdict-simplified (JMdict, CC BY-SA 4.0)
               with Tatoeba example sentences (CC BY 2.0 FR).
 
-Usage: python make_kanji.py kanji.json jmdict-examples-eng.json out.tsv.gz
+Usage: python make_kanji.py kanji.json jmdict-examples-eng.json kanji.tsv.br
 
 One line per kanji, tab separated:
   kanji, level (5..1), on readings (comma), kun readings (comma), meanings (|), examples
 Examples are separated by \x1e; each is japanese \x1f english \x1f word \x1f word reading.
 """
-import gzip
+from datafile import write_text
 import json
 import re
 import sys
@@ -121,7 +121,7 @@ def main(kanji_path, jmdict_path, out_path):
             k, str(level), ','.join(on), ','.join(kun), '|'.join(meanings), examples])))
 
     lines.sort(key=lambda x: (-x[0], x[1], x[2]))
-    with gzip.open(out_path, 'wt', encoding='utf-8', newline='\n') as f:
+    with write_text(out_path) as f:
         for line in lines:
             f.write(line[4] + '\n')
 

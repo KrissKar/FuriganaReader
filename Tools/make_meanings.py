@@ -1,10 +1,10 @@
-"""Builds FuriganaReader/Data/meanings.tsv.gz, the plugin's word meanings, from up to three sources.
+"""Builds FuriganaReader/Data/meanings.tsv.br, the plugin's word meanings, from up to three sources.
 
 Usage:
   python make_meanings.py JMDICT_JSON OUT [--older OLD_MEANINGS] [--wiktionary KAIKKI_JSONL]
 
   JMDICT_JSON   jmdict-eng from https://github.com/scriptin/jmdict-simplified/releases (unzipped .json)
-  OUT           the file to write, e.g. FuriganaReader/Data/meanings.tsv.gz
+  OUT           the file to write, e.g. FuriganaReader/Data/meanings.tsv.br
   --older       an older meanings file: its entries whose spellings the new JMdict no longer has are
                 kept (JMdict sometimes drops words games still use, such as 飛空艇)
   --wiktionary  "All entries in JSONL format" from https://kaikki.org/dictionary/Japanese/
@@ -20,7 +20,7 @@ kanji forms (|) <tab> kana forms (|) <tab> common 1/0 <tab> senses (first 3, up 
 "; " between glosses, "|" between senses) <tab> source (J = JMdict, W = Wiktionary).
 """
 import argparse
-import gzip
+from datafile import read_lines, write_text
 import json
 import re
 
@@ -109,7 +109,7 @@ def main():
     spellings = set()
     counts = {'JMdict': 0, 'older JMdict': 0, 'Wiktionary': 0}
 
-    with gzip.open(args.out, 'wt', encoding='utf-8', compresslevel=9, newline='\n') as f:
+    with write_text(args.out) as f:
         f.write('# Word meanings for Furigana Reader. JMdict (EDRDG) and English Wiktionary, CC BY-SA. '
                 'Columns: kanji forms | kana forms | common | senses | source\n')
 
@@ -122,7 +122,7 @@ def main():
             counts['JMdict'] += 1
 
         if args.older:
-            for line in gzip.open(args.older, 'rt', encoding='utf-8'):
+            for line in read_lines(args.older):
                 if line.startswith('#') or '\t' not in line:
                     continue
                 cols = line.rstrip('\n').split('\t')

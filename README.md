@@ -172,7 +172,8 @@ FuriganaReader/
   Native/              The Kanji List as a native game window (KamiToolKit)
   Windows/             Settings, Learn (kana, particles), Vocabulary, Kanji List, What's new,
                        dictionary and debug windows
-  Data/                Meanings, kanji and vocabulary data (built by the scripts in Tools/)
+  Data/                Meanings, kanji and vocabulary data and the MeCab dictionary, Brotli-compressed
+                       (built by the scripts in Tools/, which need: pip install brotli)
   Pictures/particles/  The particle drawings, one per particle (<romaji>.png)
 Tools/                 Scripts that build the data files
 docs/images/           Screenshots for this page
@@ -191,9 +192,9 @@ Releases are published through [PhoenixWorks](https://github.com/KrissKar/Phoeni
 
 ## Credits
 
-- **Readings**: [NMeCab](https://github.com/komutan/NMeCab) with the IPA dictionary.
-- **Word meanings**: [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under the [CC BY-SA 4.0 licence](https://www.edrdg.org/edrdg/licence.html), via [jmdict-simplified](https://github.com/scriptin/jmdict-simplified). Gaps are filled from [English Wiktionary](https://en.wiktionary.org/) (Wiktionary contributors, [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/), extracted by [kaikki.org](https://kaikki.org/)). `FuriganaReader/Data/meanings.tsv.gz` is a shortened version (spellings, readings and the first three senses of each entry), shared under the same licence and rebuilt by `Tools/make_meanings.py`.
-- **Vocabulary**: built by `Tools/make_words.py`. The words and their levels are [Jonathan Waller's JLPT lists](https://www.tanos.co.uk/jlpt/) ([CC BY](https://creativecommons.org/licenses/by/4.0/)), as kept by [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks) (MIT). Meanings from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (EDRDG, CC BY-SA 4.0), shortened to each word's main meaning with some edits; `FuriganaReader/Data/words.tsv.gz` is shared under the same licence.
+- **Readings**: [NMeCab](https://github.com/komutan/NMeCab) with the IPA dictionary, shipped compressed in `FuriganaReader/Data/IpaDic` (its licence is in `COPYING` there) and repacked by `Tools/pack_data.py`.
+- **Word meanings**: [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), the property of the [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used under the [CC BY-SA 4.0 licence](https://www.edrdg.org/edrdg/licence.html), via [jmdict-simplified](https://github.com/scriptin/jmdict-simplified). Gaps are filled from [English Wiktionary](https://en.wiktionary.org/) (Wiktionary contributors, [CC BY-SA](https://creativecommons.org/licenses/by-sa/4.0/), extracted by [kaikki.org](https://kaikki.org/)). `FuriganaReader/Data/meanings.tsv.br` is a shortened version (spellings, readings and the first three senses of each entry), shared under the same licence and rebuilt by `Tools/make_meanings.py`.
+- **Vocabulary**: built by `Tools/make_words.py`. The words and their levels are [Jonathan Waller's JLPT lists](https://www.tanos.co.uk/jlpt/) ([CC BY](https://creativecommons.org/licenses/by/4.0/)), as kept by [open-anki-jlpt-decks](https://github.com/jamsinclair/open-anki-jlpt-decks) (MIT). Meanings from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (EDRDG, CC BY-SA 4.0), shortened to each word's main meaning with some edits; `FuriganaReader/Data/words.tsv.br` is shared under the same licence.
 - **Particle drawings**: by KrissKar.
 - **Kanji List**: built by `Tools/make_kanji.py` from [kanji-data](https://github.com/davidluzgouveia/kanji-data) (MIT). Readings and meanings from [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) (EDRDG, CC BY-SA 4.0), JLPT levels from [Jonathan Waller's JLPT lists](https://www.tanos.co.uk/jlpt/) (CC BY), example sentences from the [Tatoeba Project](https://tatoeba.org/) ([CC BY 2.0 FR](https://creativecommons.org/licenses/by/2.0/fr/)).
 - **Native window**: [KamiToolKit](https://github.com/MidoriKami/KamiToolKit) by MidoriKami.

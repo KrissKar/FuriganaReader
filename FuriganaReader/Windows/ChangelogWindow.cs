@@ -1,8 +1,6 @@
 using System;
-using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Windowing;
@@ -34,26 +32,15 @@ public class ChangelogWindow : Window, IDisposable
         this.plugin = plugin;
 
         // The notes can hold kana and words like gojūon, so they use Noto with those characters.
-        var ranges = new List<ushort> { 0x20, 0x7E, 0xA0, 0x17F, 0x2010, 0x2027 };
-        foreach (var ch in Changelog.Entries.SelectMany(e => e.Changes.Append(e.Title)).SelectMany(s => s).Where(c => c > 0x2FFF).Distinct())
-        {
-            ranges.Add(ch);
-            ranges.Add(ch);
-        }
-        ranges.Add(0);
+        var ranges = JapaneseFonts.Ranges(JapaneseFonts.Latin,
+            Changelog.Entries.SelectMany(e => e.Changes.Append(e.Title)).SelectMany(s => s).Where(c => c > 0x2FFF));
 
-        atlas = Plugin.PluginInterface.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, true, "FuriganaChangelog");
-        textFont = Noto(16f, ranges.ToArray());
-        markFont = Noto(120f, ['新', '新', 0]);
+        atlas = JapaneseFonts.NewAtlas("FuriganaChangelog");
+        textFont = JapaneseFonts.Noto(atlas, 16f, ranges);
+        markFont = JapaneseFonts.Noto(atlas, 120f, ['新', '新', 0]);
     }
 
     public void Dispose() => atlas.Dispose();
-
-    private IFontHandle Noto(float sizePx, ushort[] ranges) =>
-        atlas.NewDelegateFontHandle(e =>
-            e.OnPreBuild(tk => tk.AddDalamudAssetFont(
-                DalamudAsset.NotoSansCjkMedium,
-                new SafeFontConfig { SizePx = sizePx, GlyphRanges = ranges })));
 
     /// <summary>Opens with the releases newer than the last one seen (none: stays closed).</summary>
     public void OpenNew(Version? lastSeen)
@@ -93,7 +80,7 @@ public class ChangelogWindow : Window, IDisposable
 
         var buttonHeight = ImGui.GetFrameHeight() + 10f;
         ImGui.BeginChild("##changes", new Vector2(0f, -buttonHeight - 8f), false);
-        using (textFont.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         {
             for (var i = 0; i < entries.Length; i++)
             {

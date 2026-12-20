@@ -9,7 +9,27 @@ namespace FuriganaReader.Core;
 /// the same sentence in kana with a space between its pieces. In both, the particle the example
 /// is about is in [brackets].
 /// </summary>
-public sealed record ParticleExample(string Text, string Reading, string English);
+public sealed record ParticleExample(string Text, string Reading, string English)
+{
+    private (string Text, bool Marked)[]? textParts;
+    private ParticleChip[]? chips;
+
+    /// <summary>The sentence split at its [brackets], to draw the particle in gold.</summary>
+    public (string Text, bool Marked)[] TextParts => textParts ??= Particles.Split(Text).ToArray();
+
+    /// <summary>The reading's pieces, each with its romaji and whether it is a particle.</summary>
+    public ParticleChip[] Chips => chips ??= Reading.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .Select(raw =>
+        {
+            var piece = raw.Trim('[', ']');
+            var marked = raw.StartsWith('[');
+            return new ParticleChip(piece, marked, marked || Particles.Set.Contains(piece), Particles.Romanize(piece));
+        })
+        .ToArray();
+}
+
+/// <summary>A piece of an example sentence: its kana, whether it is the particle being taught or another particle, its romaji.</summary>
+public sealed record ParticleChip(string Text, bool Marked, bool IsParticle, string Romaji);
 
 /// <summary>
 /// A particle: how it is written and read, its job in a few words, an explanation, examples

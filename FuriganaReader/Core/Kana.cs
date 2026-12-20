@@ -9,7 +9,39 @@ namespace FuriganaReader.Core;
 /// One kana in a chart: the character(s), its romaji, an optional note on how it is read or how
 /// to tell it apart, and an optional example word (its kana, how it is usually written, meaning).
 /// </summary>
-public sealed record KanaInfo(string Kana, string Romaji, string? Note, string? Word, string? Written, string? Meaning);
+public sealed record KanaInfo(string Kana, string Romaji, string? Note, string? Word, string? Written, string? Meaning)
+{
+    // Worked out once, when first shown (the romaji tables are only ready after the charts are built).
+    private string? otherLabel;
+    private string? wordRomaji;
+    private string[]? wordParts;
+
+    /// <summary>The same sound in the other script, as a label: "Katakana  ア" for あ, "Hiragana  あ" for ア.</summary>
+    public string OtherLabel => otherLabel ??= Kana[0] is >= 'ァ' and <= 'ヶ'
+        ? "Hiragana  " + FuriganaReader.Core.Kana.ToHiragana(Kana)
+        : "Katakana  " + FuriganaReader.Core.Kana.ToKatakana(Kana);
+
+    /// <summary>The example word in romaji, with its reading when the two differ ("hanadi (hanaji)").</summary>
+    public string WordRomaji => wordRomaji ??= Word == null ? string.Empty : FuriganaReader.Core.Kana.RomanizeWithReading(Word);
+
+    /// <summary>
+    /// The example word split around this kana (before, kana, after), to draw the kana in gold. A
+    /// hiragana chart can show a katakana example (みゅ in ミュージック), so the other script is tried
+    /// too. Empty if the kana is not in the word.
+    /// </summary>
+    public string[] WordParts => wordParts ??= SplitWord();
+
+    private string[] SplitWord()
+    {
+        if (Word == null) return [];
+        foreach (var kana in new[] { Kana, FuriganaReader.Core.Kana.ToKatakana(Kana) })
+        {
+            var at = Word.IndexOf(kana, StringComparison.Ordinal);
+            if (at >= 0) return [Word[..at], kana, Word[(at + kana.Length)..]];
+        }
+        return [];
+    }
+}
 
 /// <summary>A kana chart: column and row headings and the cells (null where a sound does not exist).</summary>
 public sealed record KanaChart(string Name, string Description, string[] Columns, string[] Rows, KanaInfo?[,] Cells);

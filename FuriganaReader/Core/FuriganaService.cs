@@ -63,10 +63,10 @@ public sealed class FuriganaService : IDisposable
     {
         try
         {
-            var dir = FindDictionaryDir();
-            Plugin.Log.Information($"[Furigana] dictionary dir: {dir ?? "(default)"}");
+            var dir = DataFiles.DictionaryFolder();
+            Plugin.Log.Information($"[Furigana] dictionary dir: {dir}");
 
-            tagger = dir == null ? MeCabIpaDicTagger.Create() : MeCabIpaDicTagger.Create(dir);
+            tagger = MeCabIpaDicTagger.Create(dir);
 
             Plugin.Log.Information("[Furigana] dictionary loaded");
         }
@@ -75,16 +75,6 @@ public sealed class FuriganaService : IDisposable
             Error = ex.Message;
             Plugin.Log.Error(ex, "[Furigana] failed to load dictionary");
         }
-    }
-
-    // The IPADIC package copies its files next to our DLL. Find them by looking for char.bin.
-    private static string? FindDictionaryDir()
-    {
-        var root = Plugin.PluginInterface.AssemblyLocation.Directory;
-        if (root == null) return null;
-
-        var hit = root.EnumerateFiles("char.bin", SearchOption.AllDirectories).FirstOrDefault();
-        return hit?.DirectoryName;
     }
 
     /// <summary>

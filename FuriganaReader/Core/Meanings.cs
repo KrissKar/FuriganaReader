@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Text;
 using System.Threading.Tasks;
 
@@ -36,12 +35,7 @@ public sealed class Meanings
     {
         try
         {
-            var dir = Plugin.PluginInterface.AssemblyLocation.Directory?.FullName ?? string.Empty;
-            var path = Path.Combine(dir, "Data", "meanings.tsv.gz");
-
-            using var file = File.OpenRead(path);
-            using var gzip = new GZipStream(file, CompressionMode.Decompress);
-            using var reader = new StreamReader(gzip, Encoding.UTF8);
+            using var reader = DataFiles.OpenText("meanings.tsv");
 
             string? line;
             while ((line = reader.ReadLine()) != null)

@@ -13,6 +13,9 @@
         <IconUrl>https://raw.githubusercontent.com/KrissKar/FuriganaReader/master/FuriganaReader/images/icon.png</IconUrl>
         <Tags>japanese;furigana;kanji;jlpt;learning;language</Tags>
         <LangVersion>preview</LangVersion>
+        <!-- The IPADIC package would copy its 52 MB dictionary uncompressed. The plugin ships it as
+             Data/IpaDic/*.br instead (Tools/pack_data.py) and unpacks it on first use. -->
+        <MeCabUseDefaultDictionary>False</MeCabUseDefaultDictionary>
     </PropertyGroup>
     <ItemGroup>
         <!-- The plugin's icon in the installer (512x512 PNG). -->
@@ -26,16 +29,12 @@
         <Content Include="Overrides.default.txt">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
-        <!-- English meanings from JMdict (EDRDG, CC BY-SA 4.0). -->
-        <Content Include="Data\meanings.tsv.gz">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </Content>
-        <!-- JLPT kanji: KANJIDIC2 (EDRDG, CC BY-SA 4.0), JLPT lists by Jonathan Waller, Tatoeba sentences (CC BY 2.0 FR). -->
-        <!-- JLPT words: JLPT lists by Jonathan Waller (via open-anki-jlpt-decks), meanings from JMdict (EDRDG, CC BY-SA 4.0). -->
-        <Content Include="Data\words.tsv.gz">
-            <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-        </Content>
-        <Content Include="Data\kanji.tsv.gz">
+        <!-- Data files, Brotli-compressed:
+             meanings.tsv.br: English meanings from JMdict (EDRDG, CC BY-SA 4.0).
+             kanji.tsv.br: JLPT kanji: KANJIDIC2 (EDRDG, CC BY-SA 4.0), JLPT lists by Jonathan Waller, Tatoeba sentences (CC BY 2.0 FR).
+             words.tsv.br: JLPT words: JLPT lists by Jonathan Waller (via open-anki-jlpt-decks), meanings from JMdict (EDRDG, CC BY-SA 4.0).
+             IpaDic/: the MeCab IPADIC dictionary from LibNMeCab.IpaDicBin (licence in IpaDic/COPYING). -->
+        <Content Include="Data\*.br;Data\IpaDic\*.br;Data\IpaDic\COPYING;Data\IpaDic\AUTHORS">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
     </ItemGroup>

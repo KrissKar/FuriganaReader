@@ -144,35 +144,6 @@ public static class Theme
     }
 
     /// <summary>
-    /// A setting inside a card: its title with a short description under it on the left, a toggle
-    /// switch on the right, centred on the pair. Returns true when it was switched.
-    /// </summary>
-    public static bool SwitchRow(string title, string description, ref bool value)
-    {
-        var width = CardInnerWidth;
-        var switchSize = SwitchSize();
-        var start = ImGui.GetCursorScreenPos();
-        var textWidth = width - switchSize.X - 24f;
-
-        ImGui.BeginGroup();
-        using (TitleFont?.Push()) ImGui.TextUnformatted(title);
-        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + textWidth);
-        ImGui.PushStyleColor(ImGuiCol.Text, TextDim);
-        ImGui.TextWrapped(description);
-        ImGui.PopStyleColor();
-        ImGui.PopTextWrapPos();
-        ImGui.EndGroup();
-        var end = ImGui.GetItemRectMax();
-
-        // The switch, right-aligned and vertically centred on the title and description.
-        var after = ImGui.GetCursorScreenPos();
-        ImGui.SetCursorScreenPos(new Vector2(start.X + width - switchSize.X, (start.Y + end.Y) * 0.5f - ImGui.GetFrameHeight() * 0.5f));
-        var changed = Switch("##" + title, ref value);
-        ImGui.SetCursorScreenPos(after);
-        return changed;
-    }
-
-    /// <summary>
     /// A compact setting: its title with a one-line description under it, a switch on the right.
     /// Uses the regular font for both, for pages with many settings.
     /// </summary>
@@ -199,21 +170,12 @@ public static class Theme
         return changed;
     }
 
-    /// <summary>A thin line across the card, with less space around it than <see cref="RowSeparator"/>.</summary>
+    /// <summary>A thin line across the card, between two settings.</summary>
     public static void ThinSeparator()
     {
         var p = ImGui.GetCursorScreenPos();
         ImGui.GetWindowDrawList().AddLine(p, p + new Vector2(CardInnerWidth, 0f), ImGui.GetColorU32(CardBorder), 1f);
         ImGui.Dummy(new Vector2(0f, 1f));
-    }
-
-    /// <summary>A thin line across the card between two settings.</summary>
-    public static void RowSeparator()
-    {
-        ImGui.Dummy(new Vector2(0f, 2f));
-        var p = ImGui.GetCursorScreenPos();
-        ImGui.GetWindowDrawList().AddLine(p, p + new Vector2(CardInnerWidth, 0f), ImGui.GetColorU32(CardBorder), 1f);
-        ImGui.Dummy(new Vector2(0f, 4f));
     }
 
     // Toggle switches, with the knob sliding over a few frames.
@@ -318,6 +280,36 @@ public static class Theme
         ImGui.TextWrapped(description);
         ImGui.PopStyleColor();
         ImGui.PopTextWrapPos();
+    }
+
+    /// <summary>The width <see cref="Segmented"/> takes for these options, to place it on the right.</summary>
+    public static float SegmentedWidth(string[] options)
+    {
+        var width = 4f;
+        foreach (var option in options) width += ImGui.CalcTextSize(option).X + 24f;
+        return width;
+    }
+
+    /// <summary>
+    /// Starts a card panel (a rounded card-coloured child window) for a window's main areas. A
+    /// scrolling one scrolls with the wheel, with or without a visible scrollbar. End it with
+    /// <see cref="PanelEnd"/>.
+    /// </summary>
+    public static void PanelBegin(string id, Vector2 size, bool scroll = false, bool scrollbar = true, Vector2? padding = null)
+    {
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, CardBg);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, padding ?? new Vector2(16f, 14f));
+        var flags = ImGuiWindowFlags.AlwaysUseWindowPadding;
+        if (!scroll) flags |= ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
+        else if (!scrollbar) flags |= ImGuiWindowFlags.NoScrollbar;
+        ImGui.BeginChild(id, size, false, flags);
+    }
+
+    public static void PanelEnd()
+    {
+        ImGui.EndChild();
+        ImGui.PopStyleVar();
+        ImGui.PopStyleColor();
     }
 
     /// <summary>

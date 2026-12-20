@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Numerics;
-using Dalamud;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.ManagedFontAtlas;
 using Dalamud.Interface.Windowing;
@@ -41,6 +40,12 @@ public class WordsWindow : Window, IDisposable
     private List<WordInfo> source = new();          // the level or search results, before the category
     private (int Level, string Category, int Adjectives, int Sort, string Search) shownFor = (-1, "?", 0, 0, string.Empty);
     private bool scrollToTop;
+    private readonly List<(string Name, string Label)> chips = new();
+    private List<WordInfo>? chipsFor;                 // the source the chips were counted for
+
+    private static readonly Vector2 PanelPadding = new(14f, 12f);
+    private static readonly int[] LevelOrder = [0, 5, 4, 3, 2, 1];
+    private static readonly (string Label, string Id)[] HeaderSwitches = [("Romaji", "##wordromaji"), ("Kanji", "##wordkanji")];
 
     public WordsWindow(Plugin plugin)
         : base("Vocabulary###FuriganaWordsWindow")
@@ -48,7 +53,7 @@ public class WordsWindow : Window, IDisposable
         Size = WindowSize;
         SizeCondition = ImGuiCond.Always;
         this.plugin = plugin;
-        atlas = Plugin.PluginInterface.UiBuilder.CreateFontAtlas(FontAtlasAutoRebuildMode.Async, true, "FuriganaWords");
+        atlas = JapaneseFonts.NewAtlas("FuriganaWords");
     }
 
     public void Dispose() => atlas.Dispose();
@@ -63,12 +68,6 @@ public class WordsWindow : Window, IDisposable
 
     public override void PostDraw() => Theme.Pop();
 
-    private IFontHandle Noto(float sizePx, ushort[] ranges) =>
-        atlas.NewDelegateFontHandle(e =>
-            e.OnPreBuild(tk => tk.AddDalamudAssetFont(
-                DalamudAsset.NotoSansCjkMedium,
-                new SafeFontConfig { SizePx = sizePx, GlyphRanges = ranges })));
-
     public override void Draw()
     {
         var words = plugin.Words;
@@ -77,20 +76,20 @@ public class WordsWindow : Window, IDisposable
             ImGui.TextColored(Theme.TextDim, words.Error != null ? $"Could not load the word list: {words.Error}" : "Loading the word list...");
             return;
         }
-        textFont ??= Noto(16f, words.GlyphRanges);
-        wordFont ??= Noto(24f, words.GlyphRanges);
+        textFont ??= JapaneseFonts.Noto(atlas, 16f, words.GlyphRanges);
+        wordFont ??= JapaneseFonts.Noto(atlas, 24f, words.GlyphRanges);
 
         DrawHeader();
 
         var avail = ImGui.GetContentRegionAvail();
-        PanelBegin("##wordside", new Vector2(SideWidth, avail.Y), scrollable: true);
+        Theme.PanelBegin("##wordside", new Vector2(SideWidth, avail.Y), scroll: true, scrollbar: false, padding: PanelPadding);
         DrawSide(words);
-        PanelEnd();
+        Theme.PanelEnd();
 
         ImGui.SameLine(0f, 14f);
-        PanelBegin("##wordlist", new Vector2(avail.X - SideWidth - 14f, avail.Y));
+        Theme.PanelBegin("##wordlist", new Vector2(avail.X - SideWidth - 14f, avail.Y), padding: PanelPadding);
         DrawList(words);
-        PanelEnd();
+        Theme.PanelEnd();
     }
 
     // Title on the left; the kanji and romaji switches on the right; a line about the window.
@@ -109,7 +108,7 @@ public class WordsWindow : Window, IDisposable
 
         var switchWidth = ImGui.GetFrameHeight() * 1.8f;
         var x = startX + width;
-        foreach (var (label, id) in new[] { ("Romaji", "##wordromaji"), ("Kanji", "##wordkanji") })
+        foreach (var (label, id) in HeaderSwitches)
         {
             x -= switchWidth;
             ImGui.SetCursorPos(new Vector2(x, startY + (rowHeight - ImGui.GetFrameHeight()) / 2f));
@@ -131,13 +130,13 @@ public class WordsWindow : Window, IDisposable
     {
         var width = ImGui.GetContentRegionAvail().X;
         ImGui.SetNextItemWidth(width);
-        using (textFont!.Available ? textFont.Push() : null)
+        using (textFont.PushIfReady())
         using (Dalamud.Interface.Utility.Raii.ImRaii.PushStyle(ImGuiStyleVar.FramePadding, new Vector2(10f, 7f)))
             ImGui.InputTextWithHint("##wordsearch", "Kana, romaji or English", ref search, 64);
 
         ImGui.Dummy(new Vector2(0f, 8f));
         var searching = search.Trim().Length > 0;
-        foreach (var n in new[] { 0, 5, 4, 3, 2, 1 })
+        foreach (var n in LevelOrder)
         {
             if (LevelRow(n, n == 0 ? words.Count : words.Level(n).Count, !searching && level == n, width))
             {
@@ -157,28 +156,28 @@ public class WordsWindow : Window, IDisposable
     // The category chips, wrapping: "All" then every category the current list has, with counts.
     private void DrawCategories(float width)
     {
-        var counts = source.GroupBy(w => w.Category).ToDictionary(g => g.Key, g => g.Count());
-        var chips = new List<(string Name, string Label)> { (string.Empty, $"All  {source.Count}") };
-        foreach (var c in WordList.Categories)
-            if (counts.TryGetValue(c, out var n)) chips.Add((c, $"{c}  {n}"));
-        if (category.Length > 0 && !counts.ContainsKey(category)) category = string.Empty;
+        if (chipsFor != source) BuildChips();
+        if (category.Length > 0 && !chips.Exists(c => c.Name == category)) category = string.Empty;
 
         var draw = ImGui.GetWindowDrawList();
         var origin = ImGui.GetCursorScreenPos();
         var x = 0f;
         var y = 0f;
         var height = ImGui.GetTextLineHeight() + 8f;
-        foreach (var (name, label) in chips)
+        for (var i = 0; i < chips.Count; i++)
         {
+            var (name, label) = chips[i];
             var w = ImGui.CalcTextSize(label).X + 16f;
             if (x > 0f && x + w > width) { x = 0f; y += height + 5f; }
             var pos = origin + new Vector2(x, y);
             ImGui.SetCursorScreenPos(pos);
-            if (ImGui.InvisibleButton("##cat" + label, new Vector2(w, height)))
+            ImGui.PushID(i);
+            if (ImGui.InvisibleButton("##cat", new Vector2(w, height)))
             {
                 category = name;
                 adjectives = 0;
             }
+            ImGui.PopID();
             var active = category == name;
             var hovered = ImGui.IsItemHovered();
             draw.AddRectFilled(pos, pos + new Vector2(w, height),
@@ -188,6 +187,18 @@ public class WordsWindow : Window, IDisposable
         }
         ImGui.SetCursorScreenPos(origin);
         ImGui.Dummy(new Vector2(width, y + height));
+    }
+
+    // The chips for the current level or search, with their counts: "All" first, then each category it has.
+    private void BuildChips()
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (var w in source) counts[w.Category] = counts.GetValueOrDefault(w.Category) + 1;
+        chips.Clear();
+        chips.Add((string.Empty, $"All  {source.Count}"));
+        foreach (var c in WordList.Categories)
+            if (counts.TryGetValue(c, out var n)) chips.Add((c, $"{c}  {n}"));
+        chipsFor = source;
     }
 
     // Rebuilds the list when the level, search or category changed.
@@ -260,7 +271,7 @@ public class WordsWindow : Window, IDisposable
         ImGui.TextColored(Theme.Accent, shown.Count == 1 ? "1 word" : $"{shown.Count} words");
 
         // The sort on the right.
-        var sortWidth = Sorts.Sum(k => ImGui.CalcTextSize(k).X + 24f) + 4f;
+        var sortWidth = Theme.SegmentedWidth(Sorts);
         ImGui.SetCursorPos(new Vector2(startX + width - sortWidth, startY));
         Theme.Segmented("##wordsort", Sorts, ref sort);
         var sortLabel = ImGui.CalcTextSize("Sort");
@@ -316,7 +327,7 @@ public class WordsWindow : Window, IDisposable
         // Left: kana, romaji under it, kanji beside it.
         var leftWidth = Math.Min(330f, width * 0.42f);
         Vector2 kanaSize;
-        using (wordFont!.Available ? wordFont.Push() : null)
+        using (wordFont.PushIfReady())
         {
             kanaSize = ImGui.CalcTextSize(w.Kana);
             var kanaY = showRomaji ? pos.Y + 4f : pos.Y + (RowHeight - kanaSize.Y) / 2f;
@@ -326,7 +337,7 @@ public class WordsWindow : Window, IDisposable
             draw.AddText(new Vector2(pos.X + 12f, pos.Y + RowHeight - ImGui.GetTextLineHeight() - 8f), ImGui.GetColorU32(Theme.TextDim), w.Romaji);
         if (showKanji && w.Kanji.Length > 0)
         {
-            using (textFont!.Available ? textFont.Push() : null)
+            using (textFont.PushIfReady())
             {
                 var kanji = w.UsuallyKana ? $"{w.Kanji}  (rarely in kanji)" : w.Kanji;
                 var kanaY = showRomaji ? pos.Y + 4f : pos.Y + (RowHeight - kanaSize.Y) / 2f;
@@ -384,21 +395,5 @@ public class WordsWindow : Window, IDisposable
             else hi = mid - 1;
         }
         return text[..lo].TrimEnd() + "…";
-    }
-
-    // A card panel. A scrollable one scrolls with the wheel (no bar) if its content runs long.
-    private static void PanelBegin(string id, Vector2 size, bool scrollable = false)
-    {
-        ImGui.PushStyleColor(ImGuiCol.ChildBg, Theme.CardBg);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(14f, 12f));
-        ImGui.BeginChild(id, size, false, ImGuiWindowFlags.AlwaysUseWindowPadding | ImGuiWindowFlags.NoScrollbar |
-            (scrollable ? ImGuiWindowFlags.None : ImGuiWindowFlags.NoScrollWithMouse));
-    }
-
-    private static void PanelEnd()
-    {
-        ImGui.EndChild();
-        ImGui.PopStyleVar();
-        ImGui.PopStyleColor();
     }
 }

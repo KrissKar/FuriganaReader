@@ -1,4 +1,4 @@
-"""Builds FuriganaReader/Data/words.tsv.gz, the Learn window's word list: the JLPT vocabulary
+"""Builds FuriganaReader/Data/words.tsv.br, the Learn window's word list: the JLPT vocabulary
 (N5 to N1), each word with its kana, its usual kanji spelling, whether it is usually written in
 kana, its part of speech and its meanings.
 
@@ -8,7 +8,7 @@ Usage:
   JMDICT_JSON  jmdict-eng from https://github.com/scriptin/jmdict-simplified/releases (unzipped .json)
   JLPT_DIR     a folder with n5.csv ... n1.csv from
                https://github.com/jamsinclair/open-anki-jlpt-decks/tree/main/src
-  OUT          the file to write, e.g. FuriganaReader/Data/words.tsv.gz
+  OUT          the file to write, e.g. FuriganaReader/Data/words.tsv.br
 
 Sources: JMdict is the property of the Electronic Dictionary Research and Development Group, used
 under the Creative Commons Attribution-ShareAlike licence. The JLPT lists are Jonathan Waller's
@@ -19,7 +19,7 @@ level <tab> kana <tab> kanji spelling (empty: none) <tab> usually kana 1/0 <tab>
 <tab> senses (first 3, up to 4 glosses each, "; " between glosses, "|" between senses)
 """
 import csv
-import gzip
+from datafile import write_text
 import json
 import re
 import sys
@@ -350,7 +350,7 @@ def main(jmdict_path, jlpt_dir, out_path):
     header = ('# Words for Furigana Reader\'s Learn window. JLPT lists: Jonathan Waller (tanos.co.uk, CC BY), '
               'via open-anki-jlpt-decks (MIT). Meanings: JMdict (EDRDG), CC BY-SA. '
               'Columns: level | kana | kanji | usually kana | part of speech | senses')
-    with gzip.open(out_path, 'wt', encoding='utf-8') as f:
+    with write_text(out_path) as f:
         f.write(header + '\n' + '\n'.join(out) + '\n')
     counts = {lv: sum(1 for l in out if l.startswith(f'{lv}\t')) for lv in (5, 4, 3, 2, 1)}
     print(f'{len(out)} words {counts}, {missed} without a JMdict match (list meaning kept)')

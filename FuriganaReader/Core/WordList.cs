@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -146,10 +145,7 @@ public sealed class WordList
     {
         try
         {
-            var dir = Plugin.PluginInterface.AssemblyLocation.Directory?.FullName ?? string.Empty;
-            using var file = File.OpenRead(Path.Combine(dir, "Data", "words.tsv.gz"));
-            using var gzip = new GZipStream(file, CompressionMode.Decompress);
-            using var reader = new StreamReader(gzip, Encoding.UTF8);
+            using var reader = DataFiles.OpenText("words.tsv");
 
             var chars = new SortedSet<char>();
             string? line;
