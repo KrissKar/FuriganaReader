@@ -1,0 +1,217 @@
+# Notes for the 214 radicals, shown in the Radicals window. One line per radical, in Kanji alive order:
+# number <tab> radical <tab> category it creates (what it adds to a kanji) <tab> what it first depicted
+# Variants (氵 for 水) show their radical's notes. Edit freely; then run make_radicals.py.
+1	一	Numbers and things that are flat or level	A single horizontal line, the number one
+2	丨	Mostly a stroke for looking kanji up; adds little meaning	A single vertical line
+3	丶	Mostly a stroke for looking kanji up; adds little meaning	A dot or drop
+4	丿	Mostly a stroke for looking kanji up; adds little meaning	A stroke sweeping down to the left
+5	乙	Mostly a shape for looking kanji up	A bent line, read as a sprouting plant or a fishhook
+6	亅	Mostly a stroke for looking kanji up; adds little meaning	A vertical line ending in a hook
+7	二	Numbers and pairs	Two lines, the number two
+8	亠	Mostly a shape at the top for looking kanji up	A lid or the top of something
+9	人	People, their roles and what they do	A person standing, seen from the side
+10	儿	People and their bodies; it sits at the bottom	A person's two legs
+11	入	Going in	An arrow-like shape pointing inward
+12	八	Splitting and dividing	Two lines parting from each other
+13	冂	Things that enclose or border	A border or open frame
+14	冖	Things that are covered	A cloth draped over something
+15	冫	Cold, ice and freezing	Ice crystals, two drops of frozen water
+16	几	Furniture and things that hold	A small table or stool
+17	凵	Containers and holes	An open box or pit
+18	刀	Cutting and sharp tools	A knife or blade
+19	力	Strength, effort and work	An arm flexing, or an old plough
+20	勹	Wrapping and holding	An arm wrapping around something
+21	匕	Spoons and changing	A spoon, or a person bending over
+22	匚	Boxes and containers	A box open on one side
+23	匸	Hiding and concealing	A shelter that hides something
+24	十	Numbers, and things that cross	A cross, the number ten
+25	卜	Divination and fortune telling	The cracks on a heated bone used to tell fortunes
+26	卩	Seals and kneeling	A kneeling person, or a seal
+27	厂	Cliffs and slopes	A cliff with an overhang
+28	厶	Private things, the self	A closed shape meaning one's own
+29	又	Actions done with the hand	A right hand
+30	口	The mouth, speaking, eating, and openings	An open mouth
+31	囗	Enclosures, borders and countries	A boundary drawn all around
+32	土	Earth, soil, ground and places	A lump of earth on the ground
+33	士	Men, scholars and warriors	A man standing tall, or an axe as a sign of rank
+34	夂	Walking and following	A foot walking, seen from above
+35	夊	Walking slowly	A foot dragging slowly
+36	夕	Evening and night	A crescent moon
+37	大	Size, greatness and people	A person with arms and legs spread wide
+38	女	Women, family, and feelings	A woman kneeling with crossed arms
+39	子	Children and birth	A baby with outstretched arms
+40	宀	Houses, buildings and shelter	A roof with a chimney
+41	寸	Measuring, rules and hands at work	A hand with a mark at the wrist, where the pulse is measured
+42	小	Small things	Three small dots or grains
+43	尢	Being lame or bent	A person with a bent leg
+44	尸	Bodies, and things like a body	A person lying down, or a body
+45	屮	Sprouts and growing plants	A plant sprouting
+46	山	Mountains and high places	Three mountain peaks
+47	巛	Rivers and flowing	Water flowing between banks
+48	工	Work, craft and tools	A carpenter's square or tool
+49	己	The self	A twisting cord, read as oneself
+50	巾	Cloth and things made of it	A hanging cloth or towel
+51	干	Drying, and shields	A shield, or a forked stick
+52	幺	Small and fine things	A tiny thread
+53	广	Buildings with a sloping roof	A roof slanting over a wall
+54	廴	Stretching and long movement	A long stride
+55	廾	Two hands holding or offering	Two hands lifted together
+56	弋	Arrows and stakes	A stake or an arrow tied to a cord
+57	弓	Bows, and things that bend	A bow for shooting arrows
+58	彐	Hands, and the shape of a pig's head	A pig's snout, or a hand
+59	彡	Shapes, patterns and beauty	Hair, or rays of light
+60	彳	Going, roads and actions	A step, the left half of a crossroads
+61	心	The heart, feelings and thoughts	A heart
+62	戈	Weapons and war	A halberd, a spear with a blade
+63	戸	Doors and houses	A single door
+64	手	Actions done with the hand	A hand with fingers spread
+65	支	Branches and support	A hand holding a branch
+66	攴	Hitting and actions done to something	A hand holding a stick
+67	文	Writing and patterns	A person with a pattern on the chest
+68	斗	Measuring with a ladle	A ladle for measuring grain
+69	斤	Axes and cutting	An axe
+70	方	Directions, sides and ways	A plough, or a boat seen from the side
+71	无	Not having	A person with a bent head
+72	日	The sun, days, time and brightness	The sun
+73	曰	Saying and speaking	A mouth with a line of breath coming out
+74	月	The moon, months; on the left often the body (from 肉)	A crescent moon
+75	木	Trees, wood and things made of it	A tree with branches and roots
+76	欠	Breathing, singing and lacking	A person with an open mouth, yawning
+77	止	Stopping and feet	A footprint
+78	歹	Death and decay	Bones
+79	殳	Striking and weapons	A hand holding a club
+80	毋	Not, and mothers	A mother, or a forbidding sign
+81	比	Comparing	Two people side by side
+82	毛	Fur and hair	A tuft of hair or a feather
+83	氏	Clans and family names	A root, or a spoon
+84	气	Steam, gas and spirit	Rising steam
+85	水	Water, liquids, seas and rivers	Flowing water
+86	火	Fire, heat and burning	Flames
+87	爪	Claws and grasping	A hand reaching down with its claws
+88	父	Fathers	A hand holding a stone axe
+89	爻	Crossing and mixing	Crossed lines
+90	爿	Split wood and beds	Half of a split log
+91	片	Thin pieces and one side	Half of a split log, the right half
+92	牙	Fangs and teeth	Interlocking fangs
+93	牛	Cows and cattle	A cow's head with horns
+94	犬	Dogs and other animals	A dog
+95	玄	Darkness and mystery	A twisted thread, dark like dyed silk
+96	玉	Jewels and precious stones	Jewels strung on a cord
+97	瓜	Melons and gourds	A melon on a vine
+98	瓦	Tiles and pottery	Tiles laid together
+99	甘	Sweetness	A mouth with something sweet in it
+100	生	Life and birth	A plant growing from the earth
+101	用	Using	A bucket, or a fence
+102	田	Rice fields and farming	A rice field divided into plots
+103	疋	Legs, and bolts of cloth	A leg and foot
+104	疒	Sickness and pain	A sick person lying on a bed
+105	癶	Setting out and departure	Two feet stepping apart
+106	白	White, bright and clear	A grain of rice, or a candle flame
+107	皮	Skin and leather	A hand pulling the skin off an animal
+108	皿	Dishes and bowls	A dish on a stand
+109	目	The eye, seeing and looking	An eye, turned on its side
+110	矛	Spears and halberds	A long spear
+111	矢	Arrows, and things that are straight	An arrow
+112	石	Stones and minerals	A stone under a cliff
+113	示	Gods, rituals and festivals	An altar
+114	禸	Tracks and footprints	An animal's track
+115	禾	Grain, crops and harvest	A grain plant with a drooping head
+116	穴	Holes and caves	A cave entrance
+117	立	Standing	A person standing on the ground
+118	竹	Bamboo and things made of it	Two stalks of bamboo
+119	米	Rice and grain	Grains of rice
+120	糸	Thread, cloth and connections	A twisted skein of thread
+121	缶	Jars and pottery	A clay jar with a lid
+122	网	Nets and catching	A net
+123	羊	Sheep, and things that are good	A sheep's head with horns
+124	羽	Feathers and wings	Two wings
+125	老	Old age	An old person with long hair and a cane
+126	而	And, and beards	A beard
+127	耒	Ploughs and farming	A plough
+128	耳	The ear and hearing	An ear
+129	聿	Writing brushes	A hand holding a brush
+130	肉	Meat and the body	A cut of meat with its grain
+131	臣	Retainers and servants	An eye looking down, a bowing servant
+132	自	The self, and the nose	A nose (people point to their nose to say "me")
+133	至	Arriving	An arrow hitting the ground
+134	臼	Mortars	A mortar for grinding grain
+135	舌	The tongue and taste	A tongue sticking out of a mouth
+136	舛	Opposites and mistakes	Two feet pointing in opposite directions
+137	舟	Boats and ships	A boat
+138	艮	Stopping, and boundaries	An eye turned back, looking behind
+139	色	Colour, and appearance	Two people, one over the other
+140	艸	Plants, flowers and grass	Two sprouts of grass
+141	虍	Tigers	A tiger's head and stripes
+142	虫	Insects, snakes and small creatures	A snake or a worm
+143	血	Blood	A dish holding blood for an offering
+144	行	Going, roads and actions	A crossroads
+145	衣	Clothing	A robe with a collar
+146	襾	Covering	A lid on a container
+147	見	Seeing and looking	An eye on top of legs, a person looking
+148	角	Horns and angles	An animal's horn
+149	言	Words, speech and language	A mouth with words coming out
+150	谷	Valleys	A valley opening between hills
+151	豆	Beans, and offering vessels	A tall vessel for offerings
+152	豕	Pigs	A pig
+153	豸	Beasts that crouch, like cats and badgers	A crouching animal ready to pounce
+154	貝	Money, wealth and buying	A cowrie shell, once used as money
+155	赤	Red	A big fire
+156	走	Running	A person running, with a foot below
+157	足	Feet, legs and walking	A leg and a foot
+158	身	The body	A body, a person with a big belly
+159	車	Vehicles and wheels	A cart, seen from above
+160	辛	Bitterness and hardship	A tool for tattooing, a punishment
+161	辰	The dragon of the zodiac, and time	A clam opening its shell
+162	辵	Moving, going and roads	A foot walking on a road
+163	邑	Towns and places (on the right)	A person kneeling by a walled town
+164	酉	Alcohol and fermenting	A jar for sake
+165	釆	Separating and telling apart	An animal's paw print
+166	里	Villages and distance	A field with earth, a village
+167	金	Metals and money	Nuggets of metal in the earth
+168	長	Length and leaders	An old person with long hair
+169	門	Gates and doors	Two doors of a gate
+170	阜	Hills, slopes and steps (on the left)	Steps cut into a hill
+171	隶	Capturing and reaching	A hand catching an animal's tail
+172	隹	Birds	A small bird
+173	雨	Rain and the weather	Rain falling from clouds
+174	青	Blue, green and youth	A growing plant and a well, the colour of nature
+175	非	Wrong and opposing	Two wings beating apart
+176	面	Faces and surfaces	A face
+177	革	Leather	An animal hide stretched to dry
+178	韋	Tanned leather	Leather pulled around a centre
+179	韭	Leeks	Leeks growing from the ground
+180	音	Sound and music	A mouth making a sound
+181	頁	Heads and pages	A head on a body
+182	風	Wind	A sail filled with wind, with an insect inside
+183	飛	Flying	A bird flying
+184	食	Food and eating	A lid over a bowl of food
+185	首	Heads and necks	A head with hair
+186	香	Fragrance	Sweet-smelling grain
+187	馬	Horses	A horse, with mane and legs
+188	骨	Bones	Bones with flesh
+189	高	Height	A tall tower
+190	髟	Long hair	Long flowing hair
+191	鬥	Fighting	Two people fighting
+192	鬯	Herbs and herbal wine	A vessel of sacrificial wine
+193	鬲	Cauldrons	A cooking pot on three legs
+194	鬼	Ghosts and demons	A person with a big mask
+195	魚	Fish	A fish with head, scales and tail
+196	鳥	Birds	A bird with long tail feathers
+197	鹵	Salt	A bag of salt
+198	鹿	Deer	A deer with antlers
+199	麦	Wheat	A wheat plant with a foot
+200	麻	Hemp and numbness	Hemp hung to dry under a roof
+201	黄	Yellow	A jade ornament on a belt
+202	黍	Millet	A millet plant
+203	黒	Black	Soot from a fire under a window
+204	黹	Embroidery	A piece of embroidery
+205	黽	Frogs and turtles	A frog
+206	鼎	Three-legged pots	A cauldron on three legs
+207	鼓	Drums	A hand beating a drum
+208	鼠	Rats and mice	A rat with its teeth and tail
+209	鼻	The nose	A nose
+210	斉	Being alike and even	Ears of grain growing evenly
+211	歯	Teeth	Teeth in a mouth
+212	竜	Dragons	A dragon
+213	亀	Turtles	A turtle
+214	龠	Flutes	A flute with many pipes

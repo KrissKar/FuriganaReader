@@ -15,6 +15,15 @@ public static class Changelog
 {
     public static readonly ChangelogEntry[] Entries =
     [
+        new(new Version(0, 9, 7), "Kanji parts",
+        [
+            "Kanji List: each kanji now shows the parts it is drawn from, with what each part means: 休 is a person 亻 next to a tree 木.",
+            "Learn: a new Radicals section with all 214 radicals and their variants. Click one to see its reading and meaning, its variants and where they sit in a kanji, the kind of words it creates, what it first depicted, and common kanji that use it.",
+            "Radicals: a Study Guideline next to the search explains how radicals give clues to a kanji's meaning, the places they sit in a kanji, and which radicals to learn first.",
+            "Kanji List: a Study Guideline right of the search explains what kanji are made of, the four kinds of kanji, and how to find the meaning and guess the reading of a kanji you have never seen.",
+            "Kanji List: the new 部 Radicals button left of the search opens every part, by stroke count, in a panel on the left of the window (in both window styles). Click the parts you see in a kanji and the list shows the kanji that have them all, so you can find one without knowing its reading or meaning.",
+            "Kanji List and Radicals: tighter grids, with the tiles closer together, and square stroke buttons.",
+        ]),
         new(new Version(0, 9, 6), "Vocabulary",
         [
             "Learn: a new Vocabulary section with the JLPT words, N5 to N1 (about 8,000 words), written in kana first so you can learn words before their kanji.",

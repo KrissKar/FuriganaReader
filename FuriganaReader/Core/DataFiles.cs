@@ -14,6 +14,9 @@ public static class DataFiles
     private static string Folder =>
         Path.Combine(Plugin.PluginInterface.AssemblyLocation.Directory?.FullName ?? string.Empty, "Data");
 
+    /// <summary>The path of a file in Data/.</summary>
+    public static string PathOf(string name) => Path.Combine(Folder, name);
+
     /// <summary>Opens Data/<paramref name="name"/>.br as UTF-8 text.</summary>
     public static StreamReader OpenText(string name)
     {

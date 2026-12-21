@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Dalamud.Game.Command;
@@ -51,11 +52,17 @@ public sealed class Plugin : IAsyncDalamudPlugin
     private KanjiListWindow KanjiListWindow { get; init; }
     private LearnWindow LearnWindow { get; init; }
     private LearnWindow ParticlesWindow { get; init; }
+    private RadicalsWindow RadicalsWindow { get; init; }
+    private StudyGuideWindow RadicalsGuide { get; init; }
+    private StudyGuideWindow KanjiGuide { get; init; }
     private WordsWindow WordsWindow { get; init; }
     private ChangelogWindow ChangelogWindow { get; init; }
 
     /// <summary>Renders the big kanji of the Kanji List into textures.</summary>
     public BigKanjiTextures BigKanji { get; } = new();
+
+    /// <summary>Renders kanji parts into textures for the native Kanji List.</summary>
+    public PartTextures PartTextures { get; }
 
     /// <summary>The kanji the user has learned (see the Kanji List window).</summary>
     public static KnownKanji Known { get; private set; } = null!;
@@ -65,6 +72,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
     /// <summary>The JLPT kanji lists, loaded the first time the Kanji List window opens.</summary>
     public KanjiData Kanji { get; } = new();
+
+    /// <summary>The parts chosen in a Kanji List's radicals panel, and the kanji that have them.</summary>
+    public PartSearch PartSearch { get; }
     public WordList Words { get; } = new();
     private ShippedDictionaryWindow ShippedDictionaryWindow { get; init; }
 
@@ -75,6 +85,8 @@ public sealed class Plugin : IAsyncDalamudPlugin
         Configuration = savedConfig ?? new Configuration();
 
         Known = new KnownKanji(Configuration);
+        PartTextures = new PartTextures(() => Kanji.Parts.Select(p => p.Shown));
+        PartSearch = new PartSearch(Kanji);
         KnownWords = new KnownWords(Configuration);
 
         // Loads the override files and starts loading the dictionary in the background.
@@ -92,6 +104,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
         KanjiListWindow = new KanjiListWindow(this);
         LearnWindow = new LearnWindow(this);
         ParticlesWindow = new LearnWindow(this, particles: true);
+        RadicalsWindow = new RadicalsWindow(this);
+        RadicalsGuide = new StudyGuideWindow(this, StudySubject.Radicals);
+        KanjiGuide = new StudyGuideWindow(this, StudySubject.Kanji);
         WordsWindow = new WordsWindow(this);
         ChangelogWindow = new ChangelogWindow(this);
 
@@ -102,6 +117,9 @@ public sealed class Plugin : IAsyncDalamudPlugin
         WindowSystem.AddWindow(KanjiListWindow);
         WindowSystem.AddWindow(LearnWindow);
         WindowSystem.AddWindow(ParticlesWindow);
+        WindowSystem.AddWindow(RadicalsWindow);
+        WindowSystem.AddWindow(RadicalsGuide);
+        WindowSystem.AddWindow(KanjiGuide);
         WindowSystem.AddWindow(WordsWindow);
         WindowSystem.AddWindow(ChangelogWindow);
 
@@ -118,12 +136,13 @@ public sealed class Plugin : IAsyncDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open the furigana settings. /furigana kana opens the kana charts, /furigana vocabulary the vocabulary, /furigana particles the particles, /furigana kanji the Kanji List, /furigana news what's new, /furigana debug the Debug Menu."
+            HelpMessage = "Open the furigana settings. /furigana kana opens the kana charts, /furigana vocabulary the vocabulary, /furigana particles the particles, /furigana radicals the radicals, /furigana kanji the Kanji List, /furigana news what's new, /furigana debug the Debug Menu."
         });
 
         PluginInterface.UiBuilder.Draw += WindowSystem.Draw;
         PluginInterface.UiBuilder.Draw += Overlay.Draw;
         PluginInterface.UiBuilder.Draw += BigKanji.Draw;
+        PluginInterface.UiBuilder.Draw += PartTextures.Draw;
 
         // Both buttons in the plugin installer open the settings window.
         PluginInterface.UiBuilder.OpenConfigUi += ToggleConfigUi;
@@ -158,6 +177,7 @@ public sealed class Plugin : IAsyncDalamudPlugin
         PluginInterface.UiBuilder.Draw -= WindowSystem.Draw;
         PluginInterface.UiBuilder.Draw -= Overlay.Draw;
         PluginInterface.UiBuilder.Draw -= BigKanji.Draw;
+        PluginInterface.UiBuilder.Draw -= PartTextures.Draw;
         PluginInterface.UiBuilder.OpenConfigUi -= ToggleConfigUi;
         PluginInterface.UiBuilder.OpenMainUi -= ToggleConfigUi;
 
@@ -168,9 +188,13 @@ public sealed class Plugin : IAsyncDalamudPlugin
         DebugWindow.Dispose();
         DictionaryWindow.Dispose();
         BigKanji.Dispose();
+        PartTextures.Dispose();
         KanjiListWindow.Dispose();
         LearnWindow.Dispose();
         ParticlesWindow.Dispose();
+        RadicalsWindow.Dispose();
+        RadicalsGuide.Dispose();
+        KanjiGuide.Dispose();
         WordsWindow.Dispose();
         ChangelogWindow.Dispose();
 
@@ -198,6 +222,10 @@ public sealed class Plugin : IAsyncDalamudPlugin
                 break;
             case "particles":
                 ParticlesWindow.Toggle();
+                break;
+            case "radicals":
+            case "parts":
+                RadicalsWindow.Toggle();
                 break;
             case "words":
             case "vocabulary":
@@ -263,8 +291,18 @@ public sealed class Plugin : IAsyncDalamudPlugin
     public void ToggleShippedDictionaryUi() => ShippedDictionaryWindow.Toggle();
     public void ToggleLearnUi() => LearnWindow.Toggle();
     public void ToggleParticlesUi() => ParticlesWindow.Toggle();
+    public void ToggleRadicalsUi() => RadicalsWindow.Toggle();
+
+    /// <summary>Opens or closes a study guideline (from the Radicals window or the Kanji List).</summary>
+    public void ToggleStudyGuide(StudySubject subject)
+    {
+        var window = subject == StudySubject.Kanji ? KanjiGuide : RadicalsGuide;
+        window.Toggle();
+        if (window.IsOpen) window.BringToFront();
+    }
     public void ToggleWordsUi() => WordsWindow.Toggle();
     public void ShowChangelog() => ChangelogWindow.OpenAll();
+
     // Opens the Kanji List in the chosen style, closing the other one. Native windows must be opened
     // and closed on the game's main thread.
     public void ToggleKanjiListUi()

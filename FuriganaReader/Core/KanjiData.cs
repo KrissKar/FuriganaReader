@@ -10,20 +10,34 @@ namespace FuriganaReader.Core;
 /// <summary>An example sentence for a kanji, with the word in it that uses the kanji.</summary>
 public sealed record KanjiExample(string Japanese, string English, string Word, string WordReading);
 
+/// <summary>
+/// A part kanji are drawn from (亻 person, 木 tree), from KRADFILE. Key is the part as KRADFILE
+/// writes it; Shown is how it is drawn (two parts are beyond what ImGui fonts can hold, so they are
+/// drawn as a look-alike). Index is its place in the list of parts, by stroke count.
+/// </summary>
+public sealed record KanjiPart(string Key, char Shown, int Strokes, string Meaning, int Index)
+{
+    /// <summary>The part as text, to draw it.</summary>
+    public string Text { get; } = Shown.ToString();
+}
+
 /// <summary>One JLPT kanji. Level is 5 (N5) to 1 (N1); Index is its place in that level, from 0.</summary>
 public sealed record KanjiInfo(
     char Kanji, int Level, int Index, string[] On, string[] Kun, string[] Meanings, KanjiExample[] Examples);
 
 /// <summary>
-/// The JLPT kanji lists for the Kanji List window, from Data/kanji.tsv.gz (built by
+/// The JLPT kanji lists for the Kanji List window, from Data/kanji.tsv.br (built by
 /// Tools/make_kanji.py). Levels from Jonathan Waller's JLPT lists, readings and meanings from
-/// KANJIDIC2 (EDRDG, CC BY-SA 4.0), example sentences from Tatoeba (CC BY 2.0 FR) through JMdict.
+/// KANJIDIC2 (EDRDG, CC BY-SA 4.0), example sentences from Tatoeba (CC BY 2.0 FR) through JMdict,
+/// parts from KRADFILE (EDRDG, CC BY-SA) in Data/parts.tsv.br.
 /// Loaded in the background the first time it is needed.
 /// </summary>
 public sealed class KanjiData
 {
     private readonly Dictionary<int, List<KanjiInfo>> byLevel = new();
     private readonly Dictionary<char, KanjiInfo> byKanji = new();
+    private readonly Dictionary<char, KanjiPart[]> partsOf = new();
+    private readonly List<KanjiPart> parts = new();
     private Task? loading;
 
     public bool Ready { get; private set; }
@@ -42,6 +56,12 @@ public sealed class KanjiData
         byLevel.TryGetValue(level, out var list) ? list : Array.Empty<KanjiInfo>();
 
     public KanjiInfo? Find(char kanji) => byKanji.TryGetValue(kanji, out var info) ? info : null;
+
+    /// <summary>Every part used by the JLPT kanji, by stroke count.</summary>
+    public IReadOnlyList<KanjiPart> Parts => parts;
+
+    /// <summary>The parts a kanji is drawn from (empty if unknown).</summary>
+    public KanjiPart[] PartsOf(char kanji) => partsOf.TryGetValue(kanji, out var p) ? p : Array.Empty<KanjiPart>();
 
     public IEnumerable<KanjiInfo> All
     {
@@ -88,6 +108,14 @@ public sealed class KanjiData
                 byKanji.TryAdd(info.Kanji, info);
             }
 
+            try
+            {
+                LoadParts(chars);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Error(ex, "[Furigana] could not load the kanji parts"); // the list still works without them
+            }
             GlyphRanges = BuildRanges(chars);
             Ready = true;
             Plugin.Log.Information("[Furigana] loaded {Count} JLPT kanji", byKanji.Count);
@@ -96,6 +124,33 @@ public sealed class KanjiData
         {
             Error = ex.Message;
             Plugin.Log.Error(ex, "[Furigana] could not load the kanji list");
+        }
+    }
+
+    // Data/parts.tsv: "P" lines list the parts, "K" lines the parts of each kanji (built by Tools/make_parts.py).
+    private void LoadParts(HashSet<char> chars)
+    {
+        using var reader = DataFiles.OpenText("parts.tsv");
+        var byKey = new Dictionary<string, KanjiPart>();
+        string? line;
+        while ((line = reader.ReadLine()) != null)
+        {
+            var f = line.Split('\t');
+            if (f[0] == "P" && f.Length >= 5 && f[2].Length == 1 && int.TryParse(f[3], out var strokes))
+            {
+                var part = new KanjiPart(f[1], f[2][0], strokes, f[4], parts.Count);
+                parts.Add(part);
+                byKey[part.Key] = part;
+                chars.Add(part.Shown);
+            }
+            else if (f[0] == "K" && f.Length >= 3 && f[1].Length == 1)
+            {
+                var list = new List<KanjiPart>();
+                var e = System.Globalization.StringInfo.GetTextElementEnumerator(f[2]);
+                while (e.MoveNext())
+                    if (byKey.TryGetValue(e.GetTextElement(), out var part)) list.Add(part);
+                partsOf[f[1][0]] = list.ToArray();
+            }
         }
     }
 

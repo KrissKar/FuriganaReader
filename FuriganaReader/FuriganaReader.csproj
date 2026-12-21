@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project Sdk="Dalamud.NET.Sdk/15.0.0">
     <PropertyGroup>
-        <Version>0.9.6.0</Version>
+        <Version>0.9.7.0</Version>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <!-- Manifest fields (see https://github.com/goatcorp/DalamudPackager/blob/827d88dc/DalamudPackager/DalamudPackager.cs#L420) -->
         <Author>KrissKar</Author>
@@ -32,9 +32,14 @@
         <!-- Data files, Brotli-compressed:
              meanings.tsv.br: English meanings from JMdict (EDRDG, CC BY-SA 4.0).
              kanji.tsv.br: JLPT kanji: KANJIDIC2 (EDRDG, CC BY-SA 4.0), JLPT lists by Jonathan Waller, Tatoeba sentences (CC BY 2.0 FR).
+             parts.tsv.br: kanji parts: KRADFILE (EDRDG, CC BY-SA) via tim-harding/kradical, meanings by the plugin;
+             radicals.tsv.br: the 214 radicals and their variants, with example kanji: Kanji alive (CC BY 4.0);
+                              notes in Tools/radical_notes.tsv.
+             JapaneseRadicals.otf: Kanji alive's radicals font (Apache 2.0, from Source Han Sans by Adobe),
+                              with two radicals above U+FFFF also at private-use codes.
              words.tsv.br: JLPT words: JLPT lists by Jonathan Waller (via open-anki-jlpt-decks), meanings from JMdict (EDRDG, CC BY-SA 4.0).
              IpaDic/: the MeCab IPADIC dictionary from LibNMeCab.IpaDicBin (licence in IpaDic/COPYING). -->
-        <Content Include="Data\*.br;Data\IpaDic\*.br;Data\IpaDic\COPYING;Data\IpaDic\AUTHORS">
+        <Content Include="Data\*.br;Data\IpaDic\*.br;Data\IpaDic\COPYING;Data\IpaDic\AUTHORS;Data\JapaneseRadicals.otf;Data\JapaneseRadicals-LICENSE.txt">
             <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
         </Content>
     </ItemGroup>

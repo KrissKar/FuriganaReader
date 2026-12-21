@@ -6,6 +6,7 @@ using Dalamud.Game.ClientState.Keys;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using Dalamud.Interface.Utility;
 using FuriganaReader.Core;
+using FuriganaReader.Windows;
 using KamiToolKit.Core.Primitives;
 using KamiToolKit.UI;
 using KamiToolKit.UI.Nodes;
@@ -62,6 +63,8 @@ public sealed unsafe class KanjiListAddon : NativeAddon
     private const uint SentencePx = 28;
 
     private const float BigKanjiSize = 140f;
+    private const float PartSize = 36f;
+    private int bodyGeneration;
 
     private static readonly Vector4 Green = new(0.45f, 0.9f, 0.45f, 1f);
     private static readonly Vector4 Dim = new(0.6f, 0.6f, 0.6f, 1f);
@@ -88,6 +91,23 @@ public sealed unsafe class KanjiListAddon : NativeAddon
     private TextNode? statusText;
     private ScrollingNode<ScrollContentNode>? body;
     private TabButtonNode? hideButton;
+    private PartTileNode? radicalsButton;
+    private TabButtonNode? studyButton;
+    private int partsVersion;
+
+    // The radicals panel: the parts to choose, in place of the kanji panel on the right.
+    private const float RadicalsButtonSize = 70f;
+    private const float StudyButtonWidth = 160f;
+    private const float PartTile = KanjiRowNode.Tile;  // the same size as the kanji tiles
+    private const float PartGap = KanjiRowNode.Gap;
+    private const float PartsShift = RightWidth + 16f;  // the radicals panel and the gap after it, left of the list
+    private bool partsOpen;
+    private int partsGeneration;
+    private TextNode? partsTitle;
+    private TabButtonNode? clearPartsButton;
+    private VerticalLineNode? partsDivider;
+    private ScrollingNode<ScrollContentNode>? partsBody;
+    private readonly List<(PartTileNode Tile, KanjiPart Part)> partTiles = new();
     private readonly List<NodeBase> bodyNodes = new();
 
     private int level = 5;
@@ -107,7 +127,7 @@ public sealed unsafe class KanjiListAddon : NativeAddon
     public void SelectKanji(KanjiInfo info)
     {
         selected = selected?.Kanji == info.Kanji ? null : info;
-        SetWindowSize(WindowSizeFor(selected != null));
+        SetWindowSize(WindowSize);
         UpdatePanel();
 
         if (list != null)
@@ -124,6 +144,8 @@ public sealed unsafe class KanjiListAddon : NativeAddon
         level = info.Level;
         search = string.Empty;
         selected = info;
+        plugin.PartSearch.Clear();
+        partsVersion = plugin.PartSearch.Version;
         if (list == null)
         {
             Open(); // OnSetup lays out the level and the panel
@@ -131,7 +153,7 @@ public sealed unsafe class KanjiListAddon : NativeAddon
         }
 
         searchInput?.SetValueSilent(string.Empty);
-        SetWindowSize(WindowSizeFor(true));
+        SetWindowSize(WindowSize);
         RefreshList(resetScroll: true);
         UpdatePanel();
     }
@@ -159,33 +181,73 @@ public sealed unsafe class KanjiListAddon : NativeAddon
             window.SubtitleNode.TextColor = SubtitleGold;
         content = new ResNode
         {
-            Position = ContentStartPosition + new Vector2(LeftPad * layoutScale, 0f),
+            Position = ContentPosition,
             Size = new Vector2(PanelX + RightWidth, ContentHeight),
             Scale = new Vector2(layoutScale),
         };
         content.AddNodeFlags(NodeFlags.AnchorTop, NodeFlags.AnchorLeft);
         content.AttachNode(this);
-        SetWindowSize(WindowSizeFor(selected != null));
+        SetWindowSize(WindowSize);
 
         var o = Vector2.Zero;
         var bottom = ContentHeight;
 
-        // Search.
-        searchLabel = Text("Search", HeadingPx, o, new Vector2(300f, 32f));
+        // Radicals button on the left: opens the parts to find a kanji by (gold while open).
+        radicalsButton = new PartTileNode
+        {
+            Position = o + new Vector2(0f, 0f),
+            Size = new Vector2(RadicalsButtonSize),
+            TextTooltip = "Find a kanji by the radicals and parts it is drawn from, without knowing its reading or meaning",
+            OnClick = ToggleRadicals,
+        };
+        radicalsButton.Text = "部";
+        radicalsButton.FontSize = 30;
+        radicalsButton.LabelNode.Size = new Vector2(RadicalsButtonSize, RadicalsButtonSize - 18f); // 部 above the word
+        var radicalsLabel = new TextNode
+        {
+            Position = new Vector2(0f, RadicalsButtonSize - 26f),
+            Size = new Vector2(RadicalsButtonSize, 20f),
+            FontSize = 13,
+            AlignmentType = AlignmentType.Center,
+            String = "Radicals",
+        };
+        radicalsLabel.AttachNode(radicalsButton);
+        Attach(radicalsButton);
+
+        // Search, between the two buttons.
+        var searchX = RadicalsButtonSize + 10f;
+        var searchWidth = LeftWidth - searchX - StudyButtonWidth - 10f;
+        searchLabel = Text("Search", HeadingPx, o + new Vector2(searchX, 0f), new Vector2(300f, 32f));
         searchInput = new TextInputNode
         {
-            Position = o + new Vector2(0f, 34f),
-            Size = new Vector2(LeftWidth, 36f),
-            PlaceholderString = "Enter a kanji, reading or meaning to find it",
+            Position = o + new Vector2(searchX, 34f),
+            Size = new Vector2(searchWidth, 36f),
+            PlaceholderString = "Kanji, reading or meaning",
             OnInputReceived = value =>
             {
                 search = value.ToString().Trim();
                 RefreshList(resetScroll: true);
             },
         };
-        searchInput.CurrentTextNode.FontSize = CounterPx;
-        searchInput.PlaceholderTextNode.FontSize = CounterPx;
+        searchInput.CurrentTextNode.FontSize = ButtonPx;
+        searchInput.PlaceholderTextNode.FontSize = ButtonPx;
         Attach(searchInput);
+
+        // Study Guideline on the right: how to learn kanji, in the plugin's guide window.
+        studyButton = new TabButtonNode
+        {
+            Position = o + new Vector2(LeftWidth - StudyButtonWidth, 34f),
+            Size = new Vector2(StudyButtonWidth, 36f),
+            FontSize = ButtonPx,
+            Text = "Study Guideline",
+            TextTooltip = "How kanji are built and how to decode a new one",
+            OnClick = () =>
+            {
+                plugin.ToggleStudyGuide(StudySubject.Kanji);
+                SetLit(studyButton, false); // restores the button's look (the click toggles it)
+            },
+        };
+        Attach(studyButton);
         Attach(new HorizontalLineNode { Position = o + new Vector2(0f, 78f), Size = new Vector2(LeftWidth, 4f) });
 
         // Level tabs in a row across the top, like the tabs of the game's own windows.
@@ -206,6 +268,8 @@ public sealed unsafe class KanjiListAddon : NativeAddon
                     level = n;
                     search = string.Empty;
                     searchInput?.SetValueSilent(string.Empty);
+                    plugin.PartSearch.Clear(); // a level shows all its kanji
+                    partsVersion = plugin.PartSearch.Version;
                     RefreshList(resetScroll: true);
                 },
             };
@@ -289,6 +353,38 @@ public sealed unsafe class KanjiListAddon : NativeAddon
         };
         Attach(hideButton);
 
+        // The radicals panel on the right (shown in place of the kanji panel).
+        // The radicals panel, left of the list: the content moves right to make room for it.
+        var partsX = -PartsShift;
+        partsTitle = Text("Radicals", HeadingPx, o + new Vector2(partsX, 0f), new Vector2(RightWidth - 130f, 32f));
+        clearPartsButton = new TabButtonNode
+        {
+            Position = o + new Vector2(partsX + RightWidth - 120f, 0f),
+            Size = new Vector2(110f, 34f),
+            FontSize = ButtonPx,
+            Text = "Clear",
+            TextTooltip = "Unselect every chosen part",
+            OnClick = () =>
+            {
+                plugin.PartSearch.Clear();
+                SetLit(clearPartsButton, false);
+            },
+        };
+        Attach(clearPartsButton);
+
+        partsBody = new ScrollingNode<ScrollContentNode>(new ScrollContentNode
+        {
+            NodeFlags = NodeFlags.AnchorTop | NodeFlags.AnchorLeft | NodeFlags.Visible | NodeFlags.Enabled | NodeFlags.EmitsEvents,
+        })
+        {
+            Position = o + new Vector2(partsX, 44f),
+            Size = new Vector2(RightWidth, bottom - 44f),
+        };
+        Attach(partsBody);
+
+        partsDivider = new VerticalLineNode { Position = o + new Vector2(-10f, 0f), Width = 4f, Height = bottom };
+        Attach(partsDivider);
+
         RefreshList(resetScroll: true);
         UpdatePanel();
     }
@@ -298,6 +394,18 @@ public sealed unsafe class KanjiListAddon : NativeAddon
         // Data loads in the background; fill the list once it is there.
         if (plugin.Kanji.Ready && list != null && list.Options.Count == 0 && search.Length == 0)
             RefreshList(resetScroll: true);
+
+        // Parts chosen in the parts window change the kanji shown.
+        if (partsVersion != plugin.PartSearch.Version)
+        {
+            partsVersion = plugin.PartSearch.Version;
+            RefreshList(resetScroll: true);
+            UpdatePartTiles();
+        }
+
+        // The parts load with the kanji; build the grid once they are there.
+        if (partsOpen && partTiles.Count == 0 && plugin.Kanji.Ready)
+            BuildPartsGrid();
 
         // Learned kanji can change elsewhere (the panel, or another copy of the setting).
         if (knownVersion != Plugin.Known.Version)
@@ -313,7 +421,7 @@ public sealed unsafe class KanjiListAddon : NativeAddon
             markAllButton.IsEnabled = Plugin.KeyState[VirtualKey.CONTROL];
 
         // The markers follow the real state (learning can also change from the tiles' level button).
-        if (search.Length == 0)
+        if (!Filtering)
         {
             var levelKanji = plugin.Kanji.Level(level);
             SetLit(markAllButton, levelKanji.Count > 0 && levelKanji.All(k => Plugin.Known.IsLearned(k.Kanji)));
@@ -326,6 +434,7 @@ public sealed unsafe class KanjiListAddon : NativeAddon
     {
         base.OnFinalize(addon);
 
+        bodyGeneration++; // part textures still on their way have no node to go to
         FuriganaNodes.Clear();
         bodyNodes.Clear();
         content = null;
@@ -343,11 +452,131 @@ public sealed unsafe class KanjiListAddon : NativeAddon
         statusText = null;
         body = null;
         hideButton = null;
+        partsGeneration++; // part textures still on their way have no tile to go to
+        partTiles.Clear();
+        radicalsButton = null;
+        studyButton = null;
+        partsTitle = null;
+        clearPartsButton = null;
+        partsBody = null;
+        partsDivider = null;
     }
 
-    // The tiles shown now: the chosen level, or the search results.
-    private IReadOnlyList<KanjiInfo> CurrentKanji() =>
-        search.Length > 0 ? Search(plugin.Kanji, search) : plugin.Kanji.Level(level);
+
+    // The radicals panel opens and closes on its own; the kanji panel stays as it is.
+    private void ToggleRadicals()
+    {
+        SetPartsOpen(!partsOpen);
+        SetWindowSize(WindowSize);
+        UpdatePanel();
+    }
+
+    // The content's place in the window: moved right while the radicals panel is open on its left.
+    private Vector2 ContentPosition =>
+        ContentStartPosition + new Vector2((LeftPad + (partsOpen ? PartsShift : 0f)) * layoutScale, 0f);
+
+    // Opens or closes the radicals panel. The window grows or shrinks on its left, so the list
+    // stays where it is on screen.
+    private void SetPartsOpen(bool open)
+    {
+        if (partsOpen == open) return;
+        partsOpen = open;
+        if (content == null) return;
+
+        content.Position = ContentPosition;
+        var addon = InternalAddon;
+        if (addon != null)
+        {
+            var move = (open ? -PartsShift : PartsShift) * layoutScale * addon->Scale;
+            SetWindowPosition(new Vector2(addon->X + move, addon->Y));
+        }
+    }
+
+    // Every part in a flow of tiles, by stroke count, each count starting with a gold number (like Jisho).
+    private void BuildPartsGrid()
+    {
+        if (partsBody == null || !plugin.Kanji.Ready) return;
+
+        var content = partsBody.ContentNode;
+        var columns = (int)((RightWidth - 16f + PartGap) / (PartTile + PartGap));
+        var generation = partsGeneration;
+        var i = 0;
+
+        foreach (var group in plugin.Kanji.Parts.OrderBy(p => p.Strokes).ThenBy(p => p.Index).GroupBy(p => p.Strokes))
+        {
+            var number = new TextNode
+            {
+                Position = Cell(i++),
+                Size = new Vector2(PartTile),
+                FontSize = 20,
+                AlignmentType = AlignmentType.Center,
+                TextColor = SubtitleGold,
+                String = group.Key.ToString(),
+            };
+            number.AttachNode(content);
+
+            foreach (var part in group)
+            {
+                var tile = new PartTileNode
+                {
+                    Position = Cell(i++),
+                    Size = new Vector2(PartTile),
+                    TextTooltip = part.Meaning.Length > 0 ? part.Meaning : part.Shown.ToString(),
+                    OnClick = () => plugin.PartSearch.Toggle(part),
+                };
+                tile.AttachNode(content);
+                partTiles.Add((tile, part));
+
+                plugin.PartTextures.Request(part.Shown, texture =>
+                {
+                    if (generation != partsGeneration)
+                    {
+                        texture.Dispose();
+                        return;
+                    }
+
+                    tile.SetTexture(texture);
+                    tile.GlyphNode.Color = ColorHelper.GetColor(8); // the theme's text colour
+                });
+            }
+        }
+
+        var rows = (i + columns - 1) / columns;
+        content.ContentHeight = rows * (PartTile + PartGap) + 8f;
+        content.Size = new Vector2(RightWidth, content.ContentHeight);
+        partsBody.UpdateLayout();
+        partsBody.ScrollToStart();
+        UpdatePartTiles();
+
+        Vector2 Cell(int n) => new(n % columns * (PartTile + PartGap), n / columns * (PartTile + PartGap));
+    }
+
+    // Chosen parts in gold; parts that would leave no kanji faded.
+    private void UpdatePartTiles()
+    {
+        var parts = plugin.PartSearch;
+        foreach (var (tile, part) in partTiles)
+            tile.SetState(parts.IsChosen(part), !parts.IsPossible(part));
+
+        if (partsTitle != null)
+            partsTitle.String = parts.Active ? $"Radicals ({parts.Chosen.Count} chosen)" : "Radicals";
+        if (clearPartsButton != null) clearPartsButton.IsVisible = partsOpen && parts.Active;
+        radicalsButton?.SetState(partsOpen || parts.Active);
+    }
+
+    // Whether the tiles are search results or kanji with chosen parts, not a level.
+    private bool Filtering => search.Length > 0 || plugin.PartSearch.Active;
+
+    // The tiles shown now: the chosen level, the search results, or the kanji with the chosen parts
+    // (of the search results, when there is a search too).
+    private IReadOnlyList<KanjiInfo> CurrentKanji()
+    {
+        var parts = plugin.PartSearch;
+        return search.Length > 0 ? parts.Filter(Search(plugin.Kanji, search))
+            : parts.Active ? parts.Matches
+            : plugin.Kanji.Level(level);
+    }
+
 
     private void RefreshList(bool resetScroll)
     {
@@ -369,9 +598,9 @@ public sealed unsafe class KanjiListAddon : NativeAddon
         var data = plugin.Kanji;
         var kanji = CurrentKanji();
         var learned = kanji.Count(k => Plugin.Known.IsLearned(k.Kanji));
-        var searching = search.Length > 0;
+        var searching = Filtering;
 
-        if (titleText != null) titleText.String = searching ? "Search" : $"JLPT N{level}";
+        if (titleText != null) titleText.String = plugin.PartSearch.Active ? "By parts" : searching ? "Search" : $"JLPT N{level}";
         if (countText != null) countText.String = searching ? $"{kanji.Count} found" : $"{learned}/{kanji.Count} learned";
 
         for (var i = 0; i < 5; i++)
@@ -399,12 +628,13 @@ public sealed unsafe class KanjiListAddon : NativeAddon
             foreach (var row in list.OptionNodes)
                 row.Refresh();
 
+        UpdatePartTiles();
         UpdateStatus();
     }
 
     private void MarkLevel()
     {
-        if (search.Length > 0) return;
+        if (Filtering) return;
         if (!Plugin.KeyState[VirtualKey.CONTROL]) return; // a stray click must not change a whole level
 
         var kanji = plugin.Kanji.Level(level);
@@ -422,8 +652,13 @@ public sealed unsafe class KanjiListAddon : NativeAddon
     private void UpdatePanel()
     {
         var open = selected != null;
-        foreach (var node in new NodeBase?[] { divider, panelLevelText, panelPlaceText, statusText, body, hideButton })
+        foreach (var node in new NodeBase?[] { panelLevelText, panelPlaceText, statusText, body, hideButton })
             if (node != null) node.IsVisible = open;
+        if (divider != null) divider.IsVisible = open;
+        foreach (var node in new NodeBase?[] { partsTitle, partsBody, partsDivider })
+            if (node != null) node.IsVisible = partsOpen;
+        if (partsOpen && partTiles.Count == 0) BuildPartsGrid();
+        UpdatePartTiles();
         if (bigKanji != null) bigKanji.IsVisible = false; // until its texture is ready
 
         ClearBody();
@@ -465,6 +700,7 @@ public sealed unsafe class KanjiListAddon : NativeAddon
 
     private void ClearBody()
     {
+        bodyGeneration++; // part textures still on their way are for the old body
         foreach (var node in bodyNodes)
             node.Dispose();
         bodyNodes.Clear();
@@ -512,6 +748,8 @@ public sealed unsafe class KanjiListAddon : NativeAddon
             y += Math.Max(28f, node.GetTextDrawSize(false).Y + 2f);
         }
 
+        y = BuildParts(info, content, width, y);
+
         // Example sentences: the sentence (with furigana from the overlay), its translation and the
         // word it shows, all centred.
         y = Heading(info.Examples.Length > 1 ? "Example Sentences" : "Example Sentence", content, width, y + 6f);
@@ -546,6 +784,61 @@ public sealed unsafe class KanjiListAddon : NativeAddon
         content.Size = new Vector2(width, content.ContentHeight);
         body.UpdateLayout();
         body.ScrollToStart();
+    }
+
+    // The parts the kanji is drawn from, each with its meaning, in two columns. The game's fonts
+    // lack many parts, so each is an image rendered with Noto (see PartTextures).
+    private float BuildParts(KanjiInfo info, NodeBase content, float width, float y)
+    {
+        var all = plugin.Kanji.PartsOf(info.Kanji);
+        if (all.Length == 0) return y;
+
+        y = Heading("Parts", content, width, y + 6f);
+        var isPart = all.Length == 1 && all[0].Shown == info.Kanji;
+        if (isPart)
+        {
+            BodyText("A basic part itself, found in other kanji.", ContentPx, content, new Vector2(0f, y), new Vector2(width, 28f)).Alpha = 0.7f;
+            y += 32f;
+        }
+
+        var half = width / 2f;
+        var column = 0;
+        var generation = bodyGeneration;
+        foreach (var part in all)
+        {
+            if (!isPart && part.Shown == info.Kanji) continue;
+            var x = column == 0 ? 0f : half + 8f;
+
+            var image = new ImGuiImageNode
+            {
+                Position = new Vector2(x, y),
+                Size = new Vector2(PartSize),
+                FitTexture = true,
+                IsVisible = false,
+            };
+            image.AttachNode(content);
+            bodyNodes.Add(image);
+            plugin.PartTextures.Request(part.Shown, texture =>
+            {
+                if (generation != bodyGeneration)
+                {
+                    texture.Dispose(); // another kanji is shown now
+                    return;
+                }
+
+                image.LoadTexture(texture);
+                image.TextureSize = new Vector2(PartTextures.TexturePx);
+                image.Color = SubtitleGold;
+                image.IsVisible = true;
+            });
+
+            BodyText(part.Meaning, ContentPx, content, new Vector2(x + PartSize + 8f, y + (PartSize - 28f) / 2f), new Vector2(half - PartSize - 16f, 28f));
+
+            column = 1 - column;
+            if (column == 0) y += PartSize + 6f;
+        }
+
+        return column == 1 ? y + PartSize + 6f : y;
     }
 
     private float Heading(string text, NodeBase parent, float width, float y)
@@ -624,11 +917,15 @@ public sealed unsafe class KanjiListAddon : NativeAddon
     }
 
     // The window around the content: the title bar and padding are not scaled, the content is.
-    private Vector2 WindowSizeFor(bool open)
+    // The radicals panel adds its width on the left, an open kanji its panel on the right.
+    private Vector2 WindowSize
     {
-        var start = ContentStartPosition;
-        var units = new Vector2(LeftPad + (open ? PanelX + RightWidth : LeftWidth), ContentHeight);
-        return new Vector2(start.X * 2f, start.Y + start.X) + (units + new Vector2(0f, BottomPad)) * layoutScale;
+        get
+        {
+            var start = ContentStartPosition;
+            var units = new Vector2(LeftPad + (partsOpen ? PartsShift : 0f) + (selected != null ? PanelX + RightWidth : LeftWidth), ContentHeight);
+            return new Vector2(start.X * 2f, start.Y + start.X) + (units + new Vector2(0f, BottomPad)) * layoutScale;
+        }
     }
 
     private static List<KanjiInfo> Search(KanjiData data, string query)

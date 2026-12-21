@@ -206,6 +206,8 @@ public class ConfigWindow : Window, IDisposable
         LearnRow("##words", "Vocabulary", "Japanese words by JLPT level, in kana first.", plugin.ToggleWordsUi);
         Theme.ThinSeparator();
         LearnRow("##particles", "Particles", "The small words that show each word's job.", plugin.ToggleParticlesUi);
+        Theme.ThinSeparator();
+        LearnRow("##radicals", "Radicals", "The parts kanji are drawn from, and what they mean.", plugin.ToggleRadicalsUi);
         Theme.EndCard();
 
         Theme.SectionTitle("Known kanji");

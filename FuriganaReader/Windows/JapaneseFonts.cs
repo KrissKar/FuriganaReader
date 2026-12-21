@@ -30,6 +30,29 @@ public static class JapaneseFonts
                 new SafeFontConfig { SizePx = sizePx, GlyphRanges = ranges })));
 
     /// <summary>
+    /// Noto for text, with the radicals font (Data/JapaneseRadicals.otf, from Kanji alive) merged in
+    /// for the radicals: it draws the variants Unicode has no character for, in the same design.
+    /// </summary>
+    public static IFontHandle NotoWithRadicals(IFontAtlas atlas, float sizePx, ushort[] textRanges, ushort[] radicalRanges) =>
+        atlas.NewDelegateFontHandle(e =>
+            e.OnPreBuild(tk =>
+            {
+                var font = tk.AddDalamudAssetFont(
+                    DalamudAsset.NotoSansCjkMedium,
+                    new SafeFontConfig { SizePx = sizePx, GlyphRanges = textRanges });
+                tk.AddFontFromFile(
+                    Core.DataFiles.PathOf("JapaneseRadicals.otf"),
+                    new SafeFontConfig { SizePx = sizePx, GlyphRanges = radicalRanges, MergeFont = font });
+            }));
+
+    /// <summary>The radicals font alone, for the given characters.</summary>
+    public static IFontHandle Radicals(IFontAtlas atlas, float sizePx, ushort[] ranges) =>
+        atlas.NewDelegateFontHandle(e =>
+            e.OnPreBuild(tk => tk.AddFontFromFile(
+                Core.DataFiles.PathOf("JapaneseRadicals.otf"),
+                new SafeFontConfig { SizePx = sizePx, GlyphRanges = ranges })));
+
+    /// <summary>
     /// ImGui glyph ranges (pairs, ending in 0): the given blocks (pairs) and then each character
     /// that is not in them.
     /// </summary>
